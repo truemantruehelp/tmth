@@ -1,0 +1,350 @@
+<?php
+
+require_once '../includes/config.php';
+require_once '../includes/accounting.php';
+
+header('Cache-Control: no-store, private');
+header('X-Robots-Tag: noindex, nofollow');
+header('Referrer-Policy: no-referrer');
+if (!isLoggedIn() || empty($_SESSION['password_authenticated'])) {
+    redirect('../login.php?next=accounting');
+}
+try {
+    $role = accountingAccess($pdo);
+} catch (PDOException $exception) {
+    http_response_code(503);
+    exit('Accounting is temporarily unavailable.');
+}
+if (!$role) {
+    http_response_code(403);
+    exit('Accounting access is required.');
+}
+
+$isAdminAccount = $role === 'admin';
+$actor = (int) $_SESSION['user_id'];
+$_SESSION['accounting_token'] ??= bin2hex(random_bytes(32));
+$token = $_SESSION['accounting_token'];
+$nonce = bin2hex(random_bytes(16));
+$error = '';
+$notice = $_SESSION['accounting_notice'] ?? '';
+unset($_SESSION['accounting_notice']);
+$today = accountingToday();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($token, (string) filter_input(INPUT_POST, 'token'))) {
+        http_response_code(403);
+        exit('Refresh the page and try again.');
+    }
+    try {
+        $action = filter_input(INPUT_POST, 'action');
+        $pdo->beginTransaction();
+        switch ($action) {
+            case 'draft':
+                $nonce = (string) filter_input(INPUT_POST, 'nonce');
+                if (!preg_match('/\A[a-f0-9]{32}\z/', $nonce)) {
+                    throw new InvalidArgumentException('Refresh the page and try again.');
+                }
+                accountingSaveDraft($pdo, $_POST, $actor, hash_hmac('sha256', $nonce, $token));
+                break;
+            case 'post':
+            case 'reverse':
+            case 'discard':
+                if (!$isAdminAccount) {
+                    throw new InvalidArgumentException('An administrator must approve this action.');
+                }
+                accountingUpdate($pdo, $action, (int) filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT),
+                    $actor, trim((string) filter_input(INPUT_POST, 'reason')));
+                break;
+            case 'assign':
+            case 'revoke':
+                if (!$isAdminAccount) {
+                    throw new InvalidArgumentException('Administrator access is required.');
+                }
+                $userId = (int) filter_input(INPUT_POST, 'user_id', FILTER_VALIDATE_INT);
+                if ($action === 'assign') {
+                    $statement = $pdo->prepare(
+                        "INSERT INTO tmth_accountants (user_id)
+                         SELECT id FROM users WHERE id = ? AND role = 'user' AND status = 'active'
+                         AND COALESCE(is_guest, 0) = 0"
+                    );
+                    $statement->execute([$userId]);
+                    if (!$statement->rowCount()) {
+                        throw new InvalidArgumentException('Use the ID of an active regular account.');
+                    }
+                } else {
+                    $pdo->prepare('DELETE FROM tmth_accountants WHERE user_id = ?')->execute([$userId]);
+                }
+                break;
+            case 'activity':
+                if (!$isAdminAccount) {
+                    throw new InvalidArgumentException('Administrator access is required.');
+                }
+                $activity = workflowFields([
+                    'activity_reference' => ['Enter a unique activity reference.', 100, true],
+                    'title' => ['Enter the activity title.', 180, true],
+                    'completed_on' => ['Enter the completion date.', 10, true],
+                ]);
+                if (!workflowDate($activity['completed_on']) || $activity['completed_on'] > $today) {
+                    throw new InvalidArgumentException('Enter a valid completion date through today.');
+                }
+                $pdo->prepare(
+                    'INSERT INTO tmth_completed_activities (reference, title, completed_on, recorded_by) VALUES (?, ?, ?, ?)'
+                )->execute([...array_values($activity), $actor]);
+                break;
+            default:
+                throw new InvalidArgumentException('Unknown accounting action.');
+        }
+        $pdo->commit();
+        $_SESSION['accounting_notice'] = 'Saved successfully.';
+        redirect('accounting.php');
+    } catch (InvalidArgumentException $exception) {
+        $pdo->rollBack();
+        $error = $exception->getMessage() ?: 'Check the required fields and try again.';
+    } catch (PDOException $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $error = $exception->getCode() === '23000'
+            ? 'That record, receipt, or submission already exists.'
+            : 'The accounting change could not be saved. Try again.';
+        error_log('TMTH accounting write failed: ' . $exception->getCode());
+    }
+}
+
+$from = filter_input(INPUT_GET, 'from') ?: substr($today, 0, 7) . '-01';
+$to = filter_input(INPUT_GET, 'to') ?: $today;
+if (!workflowDate($from) || !workflowDate($to) || $from > $to) {
+    http_response_code(400);
+    exit('Enter a valid date range.');
+}
+
+$events = accountingEvents();
+$parameters = [$from, $to];
+$totals = $pdo->prepare(
+    "SELECT campaign_id, CASE WHEN campaign_id IS NULL THEN 'Unassigned' ELSE MAX(campaign_title) END AS project,
+        SUM(CASE WHEN kind <> 'expense' THEN movement ELSE 0 END) AS income,
+        SUM(CASE WHEN kind = 'expense' THEN movement ELSE 0 END) AS expenses,
+        SUM(CASE WHEN kind = 'expense' THEN -movement ELSE movement END) AS net
+     FROM ($events) entries WHERE event_date BETWEEN ? AND ?
+     GROUP BY campaign_id WITH ROLLUP"
+);
+$totals->execute($parameters);
+$summary = $totals->fetchAll(PDO::FETCH_ASSOC);
+$overall = array_pop($summary) ?: ['income' => '0', 'expenses' => '0', 'net' => '0'];
+
+$detailSql = "SELECT * FROM ($events) entries WHERE event_date BETWEEN ? AND ? ORDER BY event_date DESC, id DESC, event";
+if (filter_input(INPUT_GET, 'export') === 'csv') {
+    $details = $pdo->prepare($detailSql);
+    $details->execute($parameters);
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="tmth-ledger.csv"');
+    $out = fopen('php://output', 'w');
+    $fields = ['event_date', 'id', 'event', 'kind', 'category', 'movement', 'payment_method', 'reference',
+        'notes', 'campaign_id', 'campaign_title', 'donation_id', 'created_by', 'created_at', 'posted_by',
+        'posted_at', 'reversal_by', 'reversal_at', 'reversal_reason'];
+    fputcsv($out, $fields, ',', '"', '');
+    while ($row = $details->fetch(PDO::FETCH_ASSOC)) {
+        $cells = [];
+        foreach ($fields as $field) {
+            $cells[] = $field === 'movement' ? $row[$field] : accountingCsvCell($row[$field]);
+        }
+        fputcsv($out, $cells, ',', '"', '');
+    }
+    fclose($out);
+    exit;
+}
+
+$page = max(1, min(1000000, (int) filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT)));
+$offset = ($page - 1) * 50;
+$details = $pdo->prepare("$detailSql LIMIT 51 OFFSET $offset");
+$details->execute($parameters);
+$rows = $details->fetchAll(PDO::FETCH_ASSOC);
+$hasNext = count($rows) > 50;
+$drafts = $pdo->query('SELECT * FROM tmth_ledger WHERE posted_at IS NULL ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+$projects = $pdo->query('SELECT id, title FROM campaigns ORDER BY title')->fetchAll(PDO::FETCH_ASSOC);
+$accountants = $isAdminAccount
+    ? $pdo->query('SELECT u.id, u.name FROM tmth_accountants a JOIN users u ON u.id = a.user_id ORDER BY u.name')->fetchAll(PDO::FETCH_ASSOC)
+    : [];
+$unreconciled = $pdo->query(
+    "SELECT d.id, d.donor_id, d.amount, d.payment_method, d.transaction_id, d.created_at, d.status
+     FROM donations d LEFT JOIN tmth_ledger l ON l.donation_id = d.id
+     WHERE l.id IS NULL AND d.status IN ('pending', 'completed') ORDER BY d.id DESC LIMIT 25"
+)->fetchAll(PDO::FETCH_ASSOC);
+
+function ledgerEscape($value): string
+{
+    return programEscape((string) $value);
+}
+
+function ledgerMoney($value): string
+{
+    return number_format((float) $value, 2);
+}
+
+$query = http_build_query(['from' => $from, 'to' => $to]);
+?>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Accounting | TMTH staff</title>
+    <link rel="stylesheet" href="../assets/css/program-staff.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<header class="masthead"><div class="wrap">
+    <strong>True Man True Help</strong>
+    <nav aria-label="Staff navigation">
+        <?php if ($isAdminAccount): ?><a href="index.php">Admin dashboard</a><a href="users.php">Users</a><?php endif; ?>
+        <a href="../logout.php">Sign out</a>
+    </nav>
+</div></header>
+<main class="wrap" id="main-content" tabindex="-1">
+<h1>Accounting</h1>
+<?php if ($error): ?><p class="notice error" role="alert"><?= ledgerEscape($error) ?></p><?php endif; ?>
+<?php if ($notice): ?><p class="notice" role="status"><?= ledgerEscape($notice) ?></p><?php endif; ?>
+
+<form method="get" class="filters">
+    <label>From <input type="date" name="from" value="<?= ledgerEscape($from) ?>" required></label>
+    <label>Through <input type="date" name="to" value="<?= ledgerEscape($to) ?>" required></label>
+    <button>Filter</button>
+    <a href="?<?= ledgerEscape($query) ?>&amp;export=csv">Export CSV</a>
+</form>
+<p><strong>Income</strong> BDT <?= ledgerMoney($overall['income']) ?> ·
+    <strong>Expenses</strong> BDT <?= ledgerMoney($overall['expenses']) ?> ·
+    <strong>Net movement</strong> BDT <?= ledgerMoney($overall['net']) ?></p>
+<details>
+    <summary>Project breakdown</summary>
+    <div class="table-scroll"><table>
+        <thead><tr><th>Project</th><th>Income (BDT)</th><th>Expenses (BDT)</th><th>Net (BDT)</th></tr></thead>
+        <tbody>
+        <?php foreach ($summary as $project): ?>
+            <tr><td><?= ledgerEscape($project['project']) ?></td>
+                <td><?= ledgerMoney($project['income']) ?></td><td><?= ledgerMoney($project['expenses']) ?></td>
+                <td><?= ledgerMoney($project['net']) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+</details>
+
+<h2>New draft</h2>
+<p>For a website donation, enter its record ID and the date payment was received. The source record supplies the amount, method, and project. Use the receipt reference when the source has no transaction ID. When a donor has duplicate accounts, use the same verified donor account ID for each receipt.</p>
+<form method="post" class="filters">
+    <input type="hidden" name="token" value="<?= $token ?>">
+    <input type="hidden" name="nonce" value="<?= $nonce ?>">
+    <input type="hidden" name="action" value="draft">
+    <label>Transaction date <input type="date" name="entry_date" value="<?= $today ?>" required></label>
+    <label>Type <select name="kind"><option value="donation">Donation</option><option value="income">Other income</option><option value="expense">Expense</option></select></label>
+    <label>Category <input name="category" maxlength="80" required></label>
+    <label>Amount (BDT) <input name="amount" inputmode="decimal" maxlength="13"></label>
+    <label>Payment method <select name="method"><option value="">Select method</option>
+        <?php foreach (['bank_transfer' => 'Bank transfer', 'cash' => 'Cash', 'bikash' => 'bKash', 'paypal' => 'PayPal', 'stripe' => 'Stripe', 'other' => 'Other'] as $value => $label): ?>
+            <option value="<?= $value ?>"><?= $label ?></option>
+        <?php endforeach; ?>
+    </select></label>
+    <label>Receipt or reference <input name="reference" maxlength="255"></label>
+    <label>Project <select name="campaign_id"><option value="">Unassigned</option>
+        <?php foreach ($projects as $project): ?><option value="<?= (int) $project['id'] ?>"><?= ledgerEscape($project['title']) ?></option><?php endforeach; ?>
+    </select></label>
+    <label>Website donation ID <input type="number" min="1" name="donation_id"></label>
+    <label>Donor account ID <input type="number" min="1" name="donor_id"></label>
+    <label>Notes <input name="notes" maxlength="2000"></label>
+    <button>Save draft</button>
+</form>
+
+<details>
+    <summary>Recent website donations awaiting reconciliation</summary>
+    <div class="table-scroll"><table>
+        <thead><tr><th>ID</th><th>Donor account</th><th>Amount (BDT)</th><th>Receipt</th><th>Method</th><th>Recorded</th><th>Website status</th></tr></thead>
+        <tbody>
+        <?php foreach ($unreconciled as $donation): ?>
+            <tr><td><?= (int) $donation['id'] ?></td><td><?= ledgerEscape($donation['donor_id']) ?></td>
+                <td><?= ledgerMoney($donation['amount']) ?></td><td><?= ledgerEscape($donation['transaction_id']) ?></td>
+                <td><?= ledgerEscape($donation['payment_method']) ?></td><td><?= ledgerEscape($donation['created_at']) ?></td>
+                <td><?= ledgerEscape($donation['status']) ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+</details>
+
+<h2>Drafts awaiting administrator review</h2>
+<?php if (!$drafts): ?><p>No entries are awaiting review.</p><?php endif; ?>
+<?php foreach ($drafts as $row): ?>
+    <article class="workflow-record">
+        <strong>#<?= (int) $row['id'] ?> · <?= ledgerEscape($row['kind']) ?> · BDT <?= ledgerMoney($row['amount']) ?></strong>
+        <p><?= ledgerEscape(implode(' · ', array_filter([$row['entry_date'], $row['category'], $row['payment_method'], $row['reference'], $row['campaign_title'], $row['notes']]))) ?></p>
+        <p>Created by account <?= (int) $row['created_by'] ?> on <?= ledgerEscape($row['created_at']) ?>.
+        <?php if ($row['donation_id']): ?> Website donation #<?= (int) $row['donation_id'] ?>.<?php endif; ?>
+        <?php if ($row['donor_id']): ?> Donor account #<?= (int) $row['donor_id'] ?>.<?php endif; ?></p>
+        <?php if ($isAdminAccount): ?>
+            <form method="post" class="status-form">
+                <input type="hidden" name="token" value="<?= $token ?>">
+                <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                <button name="action" value="post">Verify and post</button>
+                <button name="action" value="discard">Discard draft</button>
+            </form>
+        <?php endif; ?>
+    </article>
+<?php endforeach; ?>
+
+<h2>Posted ledger</h2>
+<div class="table-scroll"><table>
+    <thead><tr><th>Date and entry</th><th>Transaction</th><th>Amount (BDT)</th><th>Details and audit</th></tr></thead>
+    <tbody>
+    <?php foreach (array_slice($rows, 0, 50) as $row): ?>
+        <tr>
+            <td><?= ledgerEscape($row['event_date']) ?><br>#<?= (int) $row['id'] ?> <?= ledgerEscape($row['event']) ?></td>
+            <td><?= ledgerEscape($row['kind']) ?> · <?= ledgerEscape($row['category']) ?><br><?= ledgerEscape($row['campaign_title']) ?></td>
+            <td><?= ledgerMoney($row['movement']) ?></td>
+            <td>
+                <?= ledgerEscape($row['payment_method']) ?> · <?= ledgerEscape($row['reference']) ?><br>
+                <?= ledgerEscape($row['notes']) ?><br>
+                <?php if ($row['donation_id']): ?>Website donation #<?= (int) $row['donation_id'] ?><br><?php endif; ?>
+                Created by #<?= (int) $row['created_by'] ?> on <?= ledgerEscape($row['created_at']) ?><br>
+                Posted by #<?= (int) $row['posted_by'] ?> on <?= ledgerEscape($row['posted_at']) ?><br>
+                <?php if ($row['reversal_at']): ?>
+                    Reversed by #<?= (int) $row['reversal_by'] ?> on <?= ledgerEscape($row['reversal_at']) ?>.
+                    <?= ledgerEscape($row['reversal_reason']) ?>
+                <?php elseif ($isAdminAccount): ?>
+                    <form method="post" class="status-form">
+                        <input type="hidden" name="token" value="<?= $token ?>">
+                        <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                        <label>Reversal reason <input name="reason" maxlength="500" required></label>
+                        <button name="action" value="reverse">Record reversal</button>
+                    </form>
+                <?php endif; ?>
+            </td>
+        </tr>
+    <?php endforeach; ?>
+    </tbody>
+</table></div>
+<nav class="pagination" aria-label="Ledger pages">
+    <?php if ($page > 1): ?><a href="?<?= ledgerEscape($query) ?>&amp;page=<?= $page - 1 ?>">Previous</a><?php endif; ?>
+    <?php if ($hasNext): ?><a href="?<?= ledgerEscape($query) ?>&amp;page=<?= $page + 1 ?>">Next</a><?php endif; ?>
+</nav>
+
+<?php if ($isAdminAccount): ?>
+<h2>Accountant access</h2>
+<form method="post" class="filters">
+    <input type="hidden" name="token" value="<?= $token ?>">
+    <label>User ID <input type="number" name="user_id" min="1" required></label>
+    <button name="action" value="assign">Grant accountant access</button>
+    <button name="action" value="revoke">Remove access</button>
+</form>
+<ul><?php foreach ($accountants as $accountant): ?>
+    <li>#<?= (int) $accountant['id'] ?> <?= ledgerEscape($accountant['name']) ?></li>
+<?php endforeach; ?></ul>
+
+<h2>Record a completed activity</h2>
+<form method="post" class="filters">
+    <input type="hidden" name="token" value="<?= $token ?>">
+    <label>Activity reference <input name="activity_reference" maxlength="100" required></label>
+    <label>Activity title <input name="title" maxlength="180" required></label>
+    <label>Completion date <input type="date" name="completed_on" max="<?= $today ?>" required></label>
+    <button name="action" value="activity">Record activity</button>
+</form>
+<?php endif; ?>
+</main>
+</body>
+</html>

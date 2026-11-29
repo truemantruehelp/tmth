@@ -1,6 +1,7 @@
 <?php
 // admin/donations.php
 require_once '../includes/config.php';
+require_once '../includes/accounting.php';
 if (!isLoggedIn() || !isAdmin()) redirect('../login.php');
 
 $page_title = "Manage Donations";
@@ -9,18 +10,23 @@ include 'header.php';
 // Handle status updates
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_status'])) {
     $donation_id = $_POST['donation_id'];
-    $new_status = $_POST['status'];
+    $new_status = $_POST['status'] ?? '';
+    if (!in_array($new_status, ['pending', 'completed', 'failed', 'refunded'], true)) {
+        http_response_code(400);
+        exit('Invalid donation status.');
+    }
     
     try {
         // Start transaction
         $pdo->beginTransaction();
         
         // Get current donation details
-        $stmt = $pdo->prepare("SELECT * FROM donations WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT * FROM donations WHERE id = ? FOR UPDATE");
         $stmt->execute([$donation_id]);
         $donation = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if ($donation) {
+            requireUnreconciledDonation($pdo, (int) $donation_id);
             $old_status = $donation['status'];
             $amount = $donation['amount'];
             $campaign_id = $donation['campaign_id'];
@@ -45,9 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_status'])) {
             $pdo->commit();
             $success = "Donation status updated successfully!";
         } else {
+            $pdo->rollBack();
             $error = "Donation not found!";
         }
-    } catch(PDOException $e) {
+    } catch(PDOException | DomainException $e) {
         $pdo->rollBack();
         $error = "Failed to update donation status: " . $e->getMessage();
     }
@@ -62,11 +69,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_donation'])) {
         $pdo->beginTransaction();
         
         // Get donation details before deletion
-        $stmt = $pdo->prepare("SELECT * FROM donations WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT * FROM donations WHERE id = ? FOR UPDATE");
         $stmt->execute([$donation_id]);
         $donation = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if ($donation) {
+            requireUnreconciledDonation($pdo, (int) $donation_id);
             $amount = $donation['amount'];
             $campaign_id = $donation['campaign_id'];
             $status = $donation['status'];
@@ -84,9 +92,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_donation'])) {
             $pdo->commit();
             $success = "Donation deleted successfully!";
         } else {
+            $pdo->rollBack();
             $error = "Donation not found!";
         }
-    } catch(PDOException $e) {
+    } catch(PDOException | DomainException $e) {
         $pdo->rollBack();
         $error = "Failed to delete donation: " . $e->getMessage();
     }

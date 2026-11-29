@@ -38,3 +38,38 @@ training requests display the contact details collected at the time.
   form. Trainers and admins open **Open application** to view the application,
   record a decision, and enter a batch reference for acceptance or completion.
   Applicants receive the outcome by phone.
+
+## Accounting and public impact
+
+Back up the live site and database and apply `sql/accounting_impact.sql` to the
+existing TMTH database before uploading the PHP update. The migration is additive
+and can be rerun. Preserve the host's `includes/config.php` and uploaded assets.
+For an installation missing GP and training, apply that module's migrations in
+their documented order first. Do not import the development database dump.
+
+Administrators open **Accounting** from the admin dashboard. In **Accountant
+access**, grant an active regular user access using the ID from **Users**. The
+accountant signs in with their existing password. Accountants prepare drafts,
+view the ledger and export posted movements. Administrators verify the payment
+or supporting document and post the draft. They can discard an incorrect draft
+or reverse a posted entry with a reason. A reversal is recorded on the current
+Bangladesh date and retains the posting. Reports use both transaction dates and
+reversal dates.
+
+Reconcile historical website donations individually using the source donation
+ID and the actual payment receipt. Treat website status as intake status for
+historical records because some methods were previously marked complete on
+submission. Use the same verified donor account ID across receipts when a
+donor has multiple website accounts. A source donation ID and a payment receipt
+within a payment method can each be posted only once. Use the same provider
+receipt when recording any offline contribution that could also have been
+submitted online. Legacy donation administration remains available for records
+that have not been linked to the ledger. Reverse a linked donation from
+**Accounting** only after confirming the real-world refund or correction.
+
+The homepage counts net posted donations and distinct donor accounts with active,
+verified donations. Administrators record completed deliveries, services and
+events in **Record a completed activity** using a unique evidence reference.
+Completed projects come from campaigns with an explicit Completed status.
+The homepage displays the earliest recorded dates where available. Missing
+historical records require manual reconciliation before they contribute.

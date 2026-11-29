@@ -2,6 +2,20 @@
 // index.php
 require_once 'includes/config.php';
 $page_title = "Home";
+require_once 'includes/accounting.php';
+try {
+    $impact = accountingImpact($pdo);
+} catch (PDOException $exception) {
+    $impact = [];
+    error_log('TMTH impact figures unavailable');
+}
+$hasDonations = isset($impact['received']);
+$impactCards = [
+    'Donations received' => $hasDonations ? 'BDT ' . number_format((float) $impact['received'], 2) : 'Unavailable',
+    'Unique donors' => $hasDonations ? number_format((int) $impact['donors']) : 'Unavailable',
+    'Completed activities' => !empty($impact['activities']) ? number_format((int) $impact['activities']) : 'Unavailable',
+    'Completed projects' => isset($impact['projects']) ? number_format((int) $impact['projects']) : 'Unavailable',
+];
 // Get featured campaigns
 try {
     $stmt = $pdo->query("
@@ -166,6 +180,33 @@ include 'includes/header.php';
         <span class="visually-hidden">Next</span>
     </button>
 </div>
+    <section class="py-5 bg-light text-center" aria-labelledby="impact-heading">
+        <div class="container">
+            <h2 id="impact-heading" class="section-title center">At a Glance</h2>
+            <p>Thank you for helping True Man True Help serve our communities.</p>
+            <div class="row g-3 my-3">
+                <?php foreach ($impactCards as $label => $value): ?>
+                    <div class="col-6 col-lg-3">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-body px-2">
+                                <strong class="d-block fs-5 text-success text-break"><?= programEscape($value) ?></strong>
+                                <span><?= programEscape($label) ?></span>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <p class="small text-muted">
+                <?php if ($hasDonations): ?>Verified donation records since <?= programEscape($impact['donation_start']) ?>.
+                <?php endif; ?>
+                <?php if (!empty($impact['activity_start'])): ?>Recorded activities since <?= programEscape($impact['activity_start']) ?>.
+                <?php endif; ?>
+                Project figures cover website projects marked complete. Historical records may be incomplete.
+            </p>
+            <a href="campaigns.php" class="btn btn-primary">Choose a cause to donate</a>
+        </div>
+    </section>
+
     <!-- Category Navigation Carousel -->
     <section class="category-carousel-section py-5">
         <div class="container">
