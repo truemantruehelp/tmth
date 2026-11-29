@@ -261,6 +261,7 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
     
     <a href="accounting.php" class="menu-item"><i class="fas fa-book"></i><span class="menu-text">Accounting</span></a>
     <a href="board_committee.php" class="menu-item"><i class="fas fa-users"></i><span class="menu-text">Board Committee</span></a>
+    <a href="funding.php" class="menu-item"><i class="fas fa-hand-holding-heart"></i><span class="menu-text">Funding Opportunities</span></a>
     <a href="reports.php" class="menu-item"><i class="fas fa-chart-bar"></i><span class="menu-text">Reports</span></a>
     <a href="program_requests.php" class="menu-item"><i class="fas fa-list"></i><span class="menu-text">GP and training requests</span></a>
     <a href="users.php" class="menu-item"><i class="fas fa-users"></i><span class="menu-text">Users</span></a>
