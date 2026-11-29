@@ -131,6 +131,30 @@ include 'includes/header.php';
         </div>
     </section>
 
+    <section class="home-section" lang="bn" aria-labelledby="tmth-story-heading">
+        <div class="container">
+            <div class="home-section-heading">
+                <h2 id="tmth-story-heading">আমাদের শুরুর গল্প</h2>
+                <p>প্রায় ১৫ বছর আগে এতিম শিশুদের জন্য একটি শীতকালীন সহায়তা উদ্যোগ দিয়ে যাত্রা শুরু করে True Man True Help (TMTH)। সেই উদ্যোগ থেকে আমাদের কাজ বিস্তৃত হয়েছে স্বাস্থ্যসেবা, শিক্ষা, জরুরি সহায়তা ও জীবিকার সুযোগ তৈরিতে।</p>
+                <p>আমাদের লক্ষ্য, প্রয়োজনের সময়ে পরিবারের পাশে দাঁড়ানো এবং দাতাদের জানানো তাঁদের অনুদান কীভাবে কাজে লাগছে।</p>
+            </div>
+            <h3>সক্রিয় স্থায়ী সদস্যবৃন্দ</h3>
+            <ul class="row row-cols-1 row-cols-md-3 g-2 list-unstyled mb-4">
+                <li class="col">ইঞ্জি. আব্দুল আল মামুন</li>
+                <li class="col">ডা. ফরহাদ</li>
+                <li class="col">ইঞ্জি. সাদ্দাম হোসাইন বাঁধন</li>
+                <li class="col">ইঞ্জি. আশিকুর রহমান</li>
+                <li class="col">ডা. জাকিয়ামিন আবির</li>
+                <li class="col">ইঞ্জি. মাসুদ — কানাডা</li>
+                <li class="col">ডা. সোহান — যুক্তরাষ্ট্র</li>
+                <li class="col">অধ্যাপক শফিকুর রহমান</li>
+                <li class="col">জান্নাত জালাল — কৃষি বিশেষজ্ঞ</li>
+            </ul>
+            <h3>বর্তমান কার্যালয়</h3>
+            <address>৩৪৭/৩, ওয়েস্ট বাউন্ডারি রোড, নারায়ণগঞ্জ।</address>
+        </div>
+    </section>
+
     <?php if ($stories): ?>
         <section id="real-impact-stories" class="home-section" aria-labelledby="stories-heading">
             <div class="container">

@@ -30,8 +30,10 @@ function tmthDonorRecords(PDO $pdo, int $id, int $limit, int $offset = 0): array
 function tmthPublicTopics(PDO $pdo): array
 {
     $topics = [
-        ['TMTH and contact', 'about mission tmth contact email phone address location volunteer যোগাযোগ ফোন পরিচয়',
-            'True Man True Help is a community-led charity in Bangladesh supporting health, education, emergency relief and livelihoods. The website lists its location as Dhaka and contact email as truemantruehelp@gmail.com.', 'index.php#footer-contact'],
+        ['TMTH and contact', 'about mission tmth contact email phone address location office volunteer যোগাযোগ ফোন পরিচয় কার্যালয় ঠিকানা',
+            'True Man True Help is a community-led charity in Bangladesh supporting health, education, emergency relief and livelihoods. Its office is at 347/3 West Boundary Road, Narayanganj, Bangladesh. Email truemantruehelp@gmail.com.', 'index.php#footer-contact'],
+        ['Our story and mission', 'history origin start started story winter orphan mission members team সংগঠন শীত এতিম শুরু লক্ষ্য কাজ সদস্য',
+            'TMTH began about 15 years ago with a winter assistance project for orphaned children. Its work now includes healthcare, education, emergency relief and livelihoods. TMTH aims to help families in need and show donors how their support is used.', 'index.php#tmth-story-heading'],
         ['Donation and recipient information', 'donate donation donations recipient recipients receiver receivers receive receives beneficiary beneficiaries payment payments bikash bkash bank cash give অনুদান দান প্রাপক বিকাশ',
             'To donate, choose a campaign and follow its checkout instructions. The campaign describes who or what it supports. For bKash use the receiving information shown at checkout and submit the transaction reference. Private beneficiary identities and account records are available only through the relevant authorised workflows.', 'campaigns.php'],
         ['GP appointments', 'gp doctor consultation medical health appointment চিকিৎসা ডাক্তার স্বাস্থ্য',
