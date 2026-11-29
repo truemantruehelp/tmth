@@ -1,0 +1,18 @@
+CREATE TABLE IF NOT EXISTS tmth_gp_patients (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    patient_number CHAR(12) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    full_name VARCHAR(100) NOT NULL,
+    birth_date DATE NULL,
+    contact_phone VARCHAR(16) NOT NULL,
+    created_by BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tmth_gp_patient_requests (
+    request_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    patient_id BIGINT UNSIGNED NOT NULL,
+    linked_by BIGINT UNSIGNED NOT NULL,
+    linked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (request_id) REFERENCES tmth_program_requests(id),
+    FOREIGN KEY (patient_id) REFERENCES tmth_gp_patients(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
