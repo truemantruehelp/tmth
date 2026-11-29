@@ -162,18 +162,38 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <?php endif; ?>
 <?php endif; ?>
 <?php if ($patient): ?>
-    <p><a href="gp_patient.php?patient=<?= programEscape($patient['patient_number']) ?>">Patient ID <?= programEscape($patient['patient_number']) ?> · Open full patient history</a></p>
+    <section class="gp-id-panel" aria-labelledby="patient-id-title">
+        <div id="patient-card">
+            <h2 id="patient-id-title">TMTH Patient ID</h2>
+            <p class="gp-id-number"><?= programEscape($patient['patient_number']) ?></p>
+            <?= gpBarcode($patient['patient_number']) ?>
+        </div>
+        <div class="gp-id-actions screen-only">
+            <button type="button" data-print-patient>Print ID card</button>
+            <a href="gp_patient.php?patient=<?= programEscape($patient['patient_number']) ?>">Open full patient history</a>
+        </div>
+    </section>
 <?php endif; ?>
 <h2><?= $gp ? 'Record consultation' : 'Record application decision' ?></h2>
 <form method="post" class="workflow-form">
     <input type="hidden" name="token" value="<?= $token ?>">
     <input type="hidden" name="nonce" value="<?= $nonce ?>">
     <?php if ($gp && !$patient): ?>
-        <label>Existing Patient ID (type or scan)
-            <input data-gp-barcode name="patient_number" inputmode="numeric" pattern="[1-9][0-9]{11}" maxlength="12" value="<?= programEscape($patientNumber) ?>" autocomplete="off">
-        </label>
-        <label><input type="checkbox" name="register_patient" value="yes" <?= $registerPatient ? 'checked' : '' ?>> First visit: create a permanent Patient ID</label>
-        <p>For an existing patient, confirm the ID, full name and date of birth before saving.</p>
+        <fieldset class="gp-id-panel">
+            <legend>Patient identity</legend>
+            <p><strong>New patient?</strong> Select First visit and save the consultation. The Patient ID and printable barcode will appear above this form.</p>
+            <label class="gp-create-id">
+                <input type="checkbox" name="register_patient" value="yes" <?= $registerPatient ? 'checked' : '' ?>>
+                First visit: issue a permanent Patient ID
+            </label>
+            <p><strong>Returning patient?</strong> Enter the ID from their card and verify their name and recorded date of birth.</p>
+            <label for="gp-patient-number">Existing Patient ID</label>
+            <div class="gp-id-actions">
+                <input id="gp-patient-number" data-gp-barcode name="patient_number" inputmode="numeric" pattern="[1-9][0-9]{11}" maxlength="12" value="<?= programEscape($patientNumber) ?>" autocomplete="off" placeholder="12 digits">
+                <button type="button" data-focus-scanner hidden>Scan patient card</button>
+            </div>
+            <p class="gp-scan-status" data-scan-status aria-live="polite">Use a USB or Bluetooth barcode reader, or type the 12-digit ID.</p>
+        </fieldset>
     <?php endif; ?>
     <?php if (!$gp): ?>
         <label>Decision
@@ -209,7 +229,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <?php if (count($records) > 50): ?>
     <a href="?id=<?= $id ?>&amp;before=<?= (int) $records[49]['id'] ?>">Older records</a>
 <?php endif; ?>
-<?php if ($gp && !$patient): ?><script src="../assets/js/gp-patient.js" defer></script><?php endif; ?>
+<?php if ($gp): ?><script src="../assets/js/gp-patient.js?v=2" defer></script><?php endif; ?>
 </main>
 </body>
 </html>

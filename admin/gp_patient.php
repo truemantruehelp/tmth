@@ -39,7 +39,7 @@ try {
 }
 require '../includes/program_staff_header.php';
 ?>
-<style>@media print { body[data-print-card] main > :not(#patient-card), body[data-print-card] .masthead { display:none!important; } }</style>
+
 <h1><?= programEscape($pageTitle) ?></h1>
 <form method="get" class="filters">
     <label>Patient ID <input data-gp-barcode data-lookup name="patient" inputmode="numeric" maxlength="12" pattern="[1-9][0-9]{11}" autocomplete="off" required></label>
@@ -48,9 +48,9 @@ require '../includes/program_staff_header.php';
 <p>Type the 12-digit ID or focus the field and scan the card with a USB or Bluetooth barcode reader.</p>
 <?php if ($error): ?><p class="notice error" role="alert"><?= programEscape($error) ?></p><?php endif; ?>
 <?php if ($patient): ?>
-    <section id="patient-card" aria-label="Patient ID card">
+    <section id="patient-card" class="gp-id-panel" aria-label="Patient ID card">
         <h2>TMTH Patient ID</h2>
-        <p><strong><?= programEscape($number) ?></strong></p>
+        <p class="gp-id-number"><?= programEscape($number) ?></p>
         <?= gpBarcode($number) ?>
     </section>
     <p class="screen-only"><button type="button" data-print-patient>Print ID card</button></p>
@@ -83,7 +83,7 @@ require '../includes/program_staff_header.php';
         <a href="?patient=<?= programEscape($number) ?>&amp;before=<?= (int) $records[49]['id'] ?>">Older consultations</a>
     <?php endif; ?>
 <?php endif; ?>
-<script src="../assets/js/gp-patient.js" defer></script>
+<script src="../assets/js/gp-patient.js?v=2" defer></script>
 </main>
 </body>
 </html>
