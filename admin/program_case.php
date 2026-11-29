@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/program_access.php';
 require_once __DIR__ . '/../includes/program_workflow.php';
+require_once __DIR__ . '/../includes/gp_patients.php';
 
 $access = requireProgramAccess($pdo);
 $isProgrammeAdmin = $access === 'admin';
@@ -25,6 +26,9 @@ try {
         exit('Record not found.');
     }
 
+    $patient = $gp ? gpPatientForRequest($pdo, $id) : null;
+    $patientNumber = '';
+    $registerPatient = false;
     $fields = $gp ? [
         'patient_name' => ['Patient name', 100, true, 'text'],
         'birth_date' => ['Date of birth', 10, false, 'date'],
@@ -38,7 +42,10 @@ try {
         'batch' => ['Batch or enrolment reference', 120, false, 'text'],
         'notes' => ['Review notes', 4000, false, 'textarea'],
     ];
-    $values = $gp ? ['patient_name' => $request['applicant_name']] : [];
+    $values = $gp ? [
+        'patient_name' => $patient['full_name'] ?? $request['applicant_name'],
+        'birth_date' => $patient['birth_date'] ?? '',
+    ] : [];
     $decision = '';
     $_SESSION['tmth_case_token'] ??= bin2hex(random_bytes(32));
     $token = $_SESSION['tmth_case_token'];
@@ -62,6 +69,20 @@ try {
                     ($data['prescription'] !== null && $data['registration_number'] === null)) {
                     throw new InvalidArgumentException('Dates or doctor registration number');
                 }
+                $patientNumber = trim((string) filter_input(INPUT_POST, 'patient_number'));
+                $registerPatient = filter_input(INPUT_POST, 'register_patient') === 'yes';
+                $pdo->beginTransaction();
+                $lock = $pdo->prepare('SELECT id FROM tmth_program_requests WHERE id = ? FOR UPDATE');
+                $lock->execute([$id]);
+                $lock->fetchColumn();
+                $prior = $pdo->prepare('SELECT id FROM tmth_gp_encounters WHERE submission_key = ?');
+                $prior->execute([$submissionKey]);
+                if ($prior->fetchColumn()) {
+                    $pdo->commit();
+                    header('Location: program_case.php?id=' . $id, true, 303);
+                    exit;
+                }
+                gpLinkPatient($pdo, $id, $data, $patientNumber, $registerPatient, $request['phone']);
                 $doctor = $pdo->prepare('SELECT name FROM users WHERE id = ?');
                 $doctor->execute([$_SESSION['user_id']]);
                 $stmt = $pdo->prepare(
@@ -71,6 +92,7 @@ try {
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id'
                 );
                 $stmt->execute([$id, $_SESSION['user_id'], $doctor->fetchColumn(), ...array_values($data), $submissionKey]);
+                $pdo->commit();
             } else {
                 $decision = (string) filter_input(INPUT_POST, 'decision');
                 if (!isset($decisions[$decision]) ||
@@ -88,6 +110,7 @@ try {
             header('Location: program_case.php?id=' . $id, true, 303);
             exit;
         } catch (InvalidArgumentException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             http_response_code(422);
             $error = 'Check the following field: ' . $exception->getMessage();
         }
@@ -108,6 +131,7 @@ try {
     $stmt->execute($before ? [$id, $before] : [$id]);
     $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $exception) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
     error_log('TMTH programme record unavailable');
     http_response_code(503);
     exit('Programme records are temporarily unavailable.');
@@ -137,10 +161,20 @@ include __DIR__ . '/../includes/program_staff_header.php';
         <p>This application was received using the original contact form.</p>
     <?php endif; ?>
 <?php endif; ?>
+<?php if ($patient): ?>
+    <p><a href="gp_patient.php?patient=<?= programEscape($patient['patient_number']) ?>">Patient ID <?= programEscape($patient['patient_number']) ?> · Open full patient history</a></p>
+<?php endif; ?>
 <h2><?= $gp ? 'Record consultation' : 'Record application decision' ?></h2>
 <form method="post" class="workflow-form">
     <input type="hidden" name="token" value="<?= $token ?>">
     <input type="hidden" name="nonce" value="<?= $nonce ?>">
+    <?php if ($gp && !$patient): ?>
+        <label>Existing Patient ID (type or scan)
+            <input data-gp-barcode name="patient_number" inputmode="numeric" pattern="[1-9][0-9]{11}" maxlength="12" value="<?= programEscape($patientNumber) ?>" autocomplete="off">
+        </label>
+        <label><input type="checkbox" name="register_patient" value="yes" <?= $registerPatient ? 'checked' : '' ?>> First visit: create a permanent Patient ID</label>
+        <p>For an existing patient, confirm the ID, full name and date of birth before saving.</p>
+    <?php endif; ?>
     <?php if (!$gp): ?>
         <label>Decision
             <select name="decision" required>
@@ -175,6 +209,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <?php if (count($records) > 50): ?>
     <a href="?id=<?= $id ?>&amp;before=<?= (int) $records[49]['id'] ?>">Older records</a>
 <?php endif; ?>
+<?php if ($gp && !$patient): ?><script src="../assets/js/gp-patient.js" defer></script><?php endif; ?>
 </main>
 </body>
 </html>
