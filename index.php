@@ -144,7 +144,7 @@ include 'includes/header.php';
                 <li class="col">ডা. ফরহাদ</li>
                 <li class="col">ইঞ্জি. সাদ্দাম হোসাইন বাঁধন</li>
                 <li class="col">ইঞ্জি. আশিকুর রহমান</li>
-                <li class="col">ডা. জাকিয়ামিন আবির</li>
+                <li class="col">ডা. জাকিয়ামিন আবির — যুক্তরাজ্য</li>
                 <li class="col">ইঞ্জি. মাসুদ — কানাডা</li>
                 <li class="col">ডা. সোহান — যুক্তরাষ্ট্র</li>
                 <li class="col">অধ্যাপক শফিকুর রহমান</li>
