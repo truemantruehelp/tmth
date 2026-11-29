@@ -64,24 +64,107 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $page_title = 'TMTH Assistant';
 include 'includes/header.php';
 ?>
-<main class="container py-5" style="max-width: 50rem">
-    <h1>TMTH Assistant</h1>
-    <p>Ask about TMTH programmes, campaigns, donations or your own donation history. For account questions, sign in on the TMTH login page.</p>
-    <div class="d-flex flex-wrap gap-2 my-3" aria-label="Suggested questions">
-        <button type="button" class="btn btn-outline-success" data-chat-question="How can I donate?">How can I donate?</button>
-        <button type="button" class="btn btn-outline-success" data-chat-question="Who receives donations?">Who receives donations?</button>
-        <button type="button" class="btn btn-outline-success" data-chat-question="Show my donation history">My donation history</button>
-    </div>
-    <div id="tmth-messages" class="d-grid gap-3 mb-3" role="log" aria-live="polite" aria-label="Conversation"></div>
-    <form id="tmth-chat-form" method="post">
-        <input type="hidden" name="token" value="<?= programEscape($token) ?>">
-        <label class="form-label" for="tmth-question">Your question</label>
-        <div class="input-group">
-            <input id="tmth-question" name="question" class="form-control" maxlength="360" autocomplete="off" required>
-            <button class="btn btn-success" type="submit">Send</button>
+<style>
+.tmth-chat-page {
+    --chat-ink: #203954;
+    --chat-green: #137454;
+    --chat-line: #d8e6e4;
+    color: var(--chat-ink);
+    background: radial-gradient(ellipse at 80% 5%, #deefe8 0%, transparent 55%), #f1f6f8;
+    padding: clamp(6.5rem, 9vw, 8.25rem) 1rem clamp(3rem, 7vw, 6rem);
+}
+.tmth-chat-shell {
+    max-width: 62rem;
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid var(--chat-line);
+    border-radius: 1.5rem;
+    background-color: #fff;
+    box-shadow: 0 18px 54px #193f5420;
+}
+.tmth-chat-page .tmth-chat-heading {
+    padding: clamp(1.6rem, 5vw, 3.4rem);
+    background: linear-gradient(120deg, #203b58, #24594e);
+    color: #fff;
+}
+.tmth-chat-page .tmth-chat-heading h1 {
+    margin: 0 0 .7rem;
+    color: #fff;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+.tmth-chat-heading p { margin: 0; max-width: 61ch; color: #edf8f4; }
+.tmth-chat-heading a { color: #fff; font-weight: 700; text-underline-offset: .2em; }
+.tmth-chat-body { padding: clamp(1.1rem, 4vw, 2.65rem); }
+.tmth-chat-prompts { display: flex; flex-wrap: wrap; gap: .55rem; margin-bottom: 1.5rem; }
+.tmth-chat-prompts button {
+    padding: .6rem .9rem;
+    border: 1px solid #b6d9ca;
+    border-radius: 999px;
+    background: #edf8f3;
+    color: #14543f;
+    font-weight: 650;
+    min-height: 44px;
+}
+.tmth-chat-prompts button:hover { background: #d9f0e5; }
+.tmth-chat-page #tmth-messages:not(:empty) { display: grid; gap: .8rem; margin-bottom: 1.5rem; }
+.tmth-chat-page #tmth-messages section { background: #f4f8fa; border-color: #dce8eb !important; }
+.tmth-chat-page #tmth-messages section:nth-child(odd) { background: #eaf7f0; }
+.tmth-chat-page #tmth-chat-form label { font-weight: 700; }
+.tmth-chat-compose { display: flex; gap: .6rem; align-items: stretch; }
+.tmth-chat-page .tmth-chat-compose input {
+    min-width: 0;
+    flex: 1 1 0;
+    min-height: 48px;
+    padding: .65rem .85rem;
+    border: 1px solid #a8bbc3;
+    border-radius: .7rem;
+    font-size: 1rem;
+}
+.tmth-chat-compose button {
+    min-height: 48px;
+    padding: .65rem 1.15rem;
+    border: 1px solid var(--chat-green);
+    border-radius: .7rem;
+    background: var(--chat-green);
+    color: #fff;
+    font-weight: 700;
+}
+.tmth-chat-compose button:hover { background: #0c5a42; }
+.tmth-chat-compose button:disabled { opacity: .65; cursor: wait; }
+.tmth-chat-page :is(a, button, input):focus-visible { outline: 3px solid #b56b10; outline-offset: 3px; }
+@media (max-width: 420px) {
+    .tmth-chat-page { padding-inline: .65rem; }
+    .tmth-chat-prompts button { text-align: left; }
+    .tmth-chat-compose { gap: .4rem; }
+    .tmth-chat-compose button { padding-inline: .7rem; }
+}
+</style>
+<main class="tmth-chat-page">
+    <div class="tmth-chat-shell">
+        <header class="tmth-chat-heading">
+            <h1>TMTH Assistant</h1>
+            <p>Ask about TMTH programmes, campaigns, donations or your own donation history. For account questions, <a href="login.php?next=tmth-chat">sign in on the TMTH login page</a>.</p>
+        </header>
+        <div class="tmth-chat-body">
+            <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
+                <button type="button" data-chat-question="How can I donate?">How can I donate?</button>
+                <button type="button" data-chat-question="Who receives donations?">Who receives donations?</button>
+                <button type="button" data-chat-question="Show my donation history">My donation history</button>
+            </div>
+            <div id="tmth-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+            <form id="tmth-chat-form" method="post">
+                <input type="hidden" name="token" value="<?= programEscape($token) ?>">
+                <label class="form-label" for="tmth-question">Your question</label>
+                <div class="tmth-chat-compose">
+                    <input id="tmth-question" name="question" class="form-control" maxlength="360" autocomplete="off" required>
+                    <button type="submit">Send</button>
+                </div>
+            </form>
+            <noscript><p class="mt-3">Turn on JavaScript for chat, or open <a href="donation_history.php">your donation history</a>.</p></noscript>
         </div>
-    </form>
-    <noscript><p>Turn on JavaScript for chat, or open <a href="donation_history.php">your donation history</a>.</p></noscript>
+    </div>
 </main>
 <script src="assets/js/tmth-chat.js" defer></script>
 <?php include 'includes/footer.php'; ?>
