@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $answer['text'] = 'Ask about TMTH programmes, donations, campaigns, or contact details.';
                     $answer['links'][] = ['label' => 'Contact TMTH', 'url' => 'index.php#footer-contact'];
                 } else {
-                    $model = tmthOllamaAnswer($topics, (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question));
+                    $model = tmthHostedAnswer($topics, (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question));
                     $answer['text'] = $model ?? implode("\n\n", array_column($topics, 'summary'));
                     foreach ($topics as $topic) {
                         $answer['links'][] = ['label' => $topic['title'], 'url' => $topic['link']];
