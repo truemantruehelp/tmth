@@ -1,6 +1,7 @@
 <?php
 // admin/update_donation_status.php
 require_once '../includes/config.php';
+require_once '../includes/accounting.php';
 if (!isLoggedIn() || !isAdmin()) {
     header("Location: ../login.php");
     exit();
@@ -16,11 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $pdo->beginTransaction();
             
             // Get current donation details
-            $stmt = $pdo->prepare("SELECT * FROM donations WHERE id = ?");
+            $stmt = $pdo->prepare("SELECT * FROM donations WHERE id = ? FOR UPDATE");
             $stmt->execute([$donation_id]);
             $donation = $stmt->fetch(PDO::FETCH_ASSOC);
             
             if ($donation) {
+                requireUnreconciledDonation($pdo, (int) $donation_id);
                 // Update donation status
                 $update_stmt = $pdo->prepare("UPDATE donations SET status = ? WHERE id = ?");
                 $update_stmt->execute([$new_status, $donation_id]);
@@ -39,10 +41,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $pdo->commit();
                 $_SESSION['success_message'] = "Donation status updated successfully!";
             } else {
+                $pdo->rollBack();
                 $_SESSION['error_message'] = "Donation not found!";
             }
             
-        } catch(PDOException $e) {
+        } catch(PDOException | DomainException $e) {
             $pdo->rollBack();
             $_SESSION['error_message'] = "Error updating donation: " . $e->getMessage();
         }

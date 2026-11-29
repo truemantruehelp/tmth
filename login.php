@@ -1,13 +1,29 @@
 <?php
 // login.php
 require_once 'includes/config.php';
-require_once 'includes/program_access.php';
-$programLogin = filter_input(INPUT_GET, 'next') === 'programs';
+require_once 'includes/accounting.php';
+$next = filter_input(INPUT_GET, 'next');
+$staffDestination = ['programs' => 'admin/program_requests.php', 'accounting' => 'admin/accounting.php'][$next ?? ''] ?? null;
+
+function tmthLoginDestination(PDO $pdo, ?string $staffDestination): string
+{
+    if ($staffDestination !== null || isAdmin()) {
+        return $staffDestination ?? 'admin/index.php';
+    }
+    try {
+        if (accountingAccess($pdo) === 'accountant') {
+            return 'admin/accounting.php';
+        }
+    } catch (PDOException $exception) {
+        error_log('TMTH accounting access lookup unavailable');
+    }
+    return programLoginDestination($pdo);
+}
 $page_title = "Login";
 
 // Check if already logged in
-if (isLoggedIn() && (!$programLogin || !empty($_SESSION['password_authenticated']))) {
-    redirect($programLogin ? 'admin/program_requests.php' : programLoginDestination($pdo));
+if (isLoggedIn() && (!$staffDestination || !empty($_SESSION['password_authenticated']))) {
+    redirect(tmthLoginDestination($pdo, $staffDestination));
 }
 
 header('Cache-Control: no-store, private');
@@ -26,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Please enter both email/phone and password.';
     } elseif (loginUserWithEmailOrPhone($login, $password)) {
         unset($_SESSION['login_token']);
-        redirect($programLogin ? 'admin/program_requests.php' : programLoginDestination($pdo));
+        redirect(tmthLoginDestination($pdo, $staffDestination));
     } else {
         $error = 'Invalid login credentials.';
     }
@@ -427,7 +443,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="<?= $programLogin ? 'login.php?next=programs' : 'login.php' ?>">
+            <form method="POST" action="<?= $staffDestination ? 'login.php?next=' . rawurlencode($next) : 'login.php' ?>">
                 <input type="hidden" name="token" value="<?= $_SESSION['login_token'] ?>">
                 <div class="input-group">
                     <i class="fas fa-user input-icon"></i>
