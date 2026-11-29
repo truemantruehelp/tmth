@@ -62,7 +62,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $page_title = 'TMTH Assistant';
-include 'includes/header.php';
+$embedded = filter_input(INPUT_GET, 'embed') === '1';
+if ($embedded):
+?>
+<!doctype html>
+<html lang="bn">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <base target="_top">
+    <title>TMTH Assistant</title>
+</head>
+<body class="tmth-chat-embedded">
+<?php
+else:
+    include 'includes/header.php';
+endif;
 ?>
 <style>
 .tmth-chat-page {
@@ -140,26 +155,49 @@ include 'includes/header.php';
     .tmth-chat-compose { gap: .4rem; }
     .tmth-chat-compose button { padding-inline: .7rem; }
 }
+.tmth-chat-embedded { margin: 0; font: 1rem/1.55 system-ui, sans-serif; }
+.tmth-chat-embedded *, .tmth-chat-embedded *::before { box-sizing: border-box; }
+.tmth-chat-embedded .tmth-chat-page { padding: 0; background: #fff; }
+.tmth-chat-embedded .tmth-chat-shell { border: 0; border-radius: 0; box-shadow: none; }
+.tmth-chat-embedded .tmth-chat-heading { background: #eaf5f1; color: var(--chat-ink); padding: 1rem 1.1rem; }
+.tmth-chat-embedded .tmth-chat-heading h1 { color: inherit; font-size: 1.15rem; }
+.tmth-chat-embedded .tmth-chat-heading p { color: inherit; font-size: .95rem; }
+.tmth-chat-embedded .tmth-chat-body { padding: 1rem; }
+.tmth-chat-embedded .tmth-chat-prompts { margin-bottom: 1rem; }
+.tmth-chat-embedded .tmth-chat-prompts a { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .85rem; border-radius: 999px; background: #137454; color: white; text-decoration: none; }
+.tmth-chat-embedded .form-label { display: block; margin-bottom: .35rem; }
+.tmth-chat-embedded #tmth-messages section { padding: .8rem; border-radius: .7rem; }
+.tmth-chat-embedded #tmth-messages p { margin: .25rem 0 0; }
 </style>
 <main class="tmth-chat-page">
     <div class="tmth-chat-shell">
         <header class="tmth-chat-heading">
             <h1>TMTH Assistant</h1>
+            <?php if ($embedded): ?>
+                <p>আসসালামু আলাইকুম! আপনি কি অনুদান দিতে চান, নাকি TMTH-এর কাজ ও সেবা সম্পর্কে জানতে চান?</p>
+            <?php else: ?>
             <p>Ask about TMTH programmes, campaigns, donations or your own donation history. For account questions, <a href="login.php?next=tmth-chat">sign in on the TMTH login page</a>.</p>
+            <?php endif; ?>
         </header>
         <div class="tmth-chat-body">
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
+                <?php if ($embedded): ?>
+                    <a href="campaigns.php">অনুদান দিতে চাই</a>
+                    <button type="button" data-chat-question="TMTH-এর পরিচয় ও যোগাযোগ সম্পর্কে জানতে চাই।">তথ্য জানতে চাই</button>
+                    <button type="button" data-chat-question="আমার অনুদানের ইতিহাস">আমার অনুদানের ইতিহাস</button>
+                <?php else: ?>
                 <button type="button" data-chat-question="How can I donate?">How can I donate?</button>
                 <button type="button" data-chat-question="Who receives donations?">Who receives donations?</button>
                 <button type="button" data-chat-question="Show my donation history">My donation history</button>
+                <?php endif; ?>
             </div>
             <div id="tmth-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
             <form id="tmth-chat-form" method="post">
                 <input type="hidden" name="token" value="<?= programEscape($token) ?>">
-                <label class="form-label" for="tmth-question">Your question</label>
+                <label class="form-label" for="tmth-question"><?= $embedded ? 'আপনার প্রশ্ন' : 'Your question' ?></label>
                 <div class="tmth-chat-compose">
                     <input id="tmth-question" name="question" class="form-control" maxlength="360" autocomplete="off" required>
-                    <button type="submit">Send</button>
+                    <button type="submit"><?= $embedded ? 'পাঠান' : 'Send' ?></button>
                 </div>
             </form>
             <noscript><p class="mt-3">Turn on JavaScript for chat, or open <a href="donation_history.php">your donation history</a>.</p></noscript>
@@ -167,4 +205,4 @@ include 'includes/header.php';
     </div>
 </main>
 <script src="assets/js/tmth-chat.js" defer></script>
-<?php include 'includes/footer.php'; ?>
+<?php if ($embedded): ?></body></html><?php else: include 'includes/footer.php'; endif; ?>

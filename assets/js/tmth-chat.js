@@ -4,6 +4,9 @@
     const input = document.querySelector('#tmth-question');
     const send = form.querySelector('button[type="submit"]');
 
+    const bangla = document.documentElement.lang === 'bn';
+    const sendLabel = send.textContent;
+
     function addMessage(label, value, links = []) {
         const card = document.createElement('section');
         card.className = 'border rounded p-3';
@@ -45,19 +48,19 @@
         const question = input.value.trim();
         if (!question) return;
         const body = new FormData(form);
-        addMessage('You', /password|passcode|\botp\b|পাসওয়ার্ড|ওটিপি/i.test(question) ? 'Account access question' : question);
+        addMessage(bangla ? 'আপনি' : 'You', /password|passcode|\botp\b|পাসওয়ার্ড|ওটিপি/i.test(question) ? 'Account access question' : question);
         input.value = '';
         send.disabled = true;
-        send.textContent = 'Sending…';
+        send.textContent = bangla ? 'পাঠানো হচ্ছে…' : 'Sending…';
         try {
             const response = await fetch('tmth_chat.php', {method: 'POST', body, cache: 'no-store'});
             const result = await response.json();
             addMessage('TMTH Assistant', result.text, result.links);
         } catch {
-            addMessage('TMTH Assistant', 'Could not load an answer. Please try again.');
+            addMessage('TMTH Assistant', bangla ? 'উত্তর পাওয়া যায়নি। আবার চেষ্টা করুন।' : 'Could not load an answer. Please try again.');
         } finally {
             send.disabled = false;
-            send.textContent = 'Send';
+            send.textContent = sendLabel;
             input.focus();
         }
     });

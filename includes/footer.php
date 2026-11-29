@@ -728,5 +728,6 @@ window.addEventListener('load', function() {
     }
 });
 </script>
+    <?php if (basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'tmth_chat.php') include __DIR__ . '/chat_widget.php'; ?>
     </body>
 </html>
