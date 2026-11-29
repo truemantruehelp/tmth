@@ -2075,6 +2075,9 @@ $is_homepage = (basename($_SERVER['PHP_SELF']) == 'index.php');
                     <li class="nav-item">
                         <a class="nav-link" href="programs.php">GP &amp; Training</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="tmth_chat.php">Chat</a>
+                    </li>
                 </ul>
                 <ul class="navbar-nav">
                     <?php if (isset($_SESSION['user_id'])): ?>
