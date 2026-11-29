@@ -38,6 +38,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $answer['text'] = $lines ? "Your latest donation records\n" . implode("\n", $lines) : 'No donations are linked to your signed-in account.';
                     $answer['links'][] = ['label' => 'Open your donation history', 'url' => 'donation_history.php'];
                 }
+            } elseif (preg_match('/\bfounder\b|\bwho\b.{0,40}\b(?:founded|started|established)\b|প্রতিষ্ঠাতা|কে.{0,25}প্রতিষ্ঠা/iu', $question)) {
+                $answer['text'] = preg_match('/[\x{0980}-\x{09FF}]/u', $question)
+                    ? 'True Man True Help (TMTH)-এর প্রতিষ্ঠাতা ইঞ্জি. আব্দুল আল মামুন।'
+                    : 'True Man True Help (TMTH) was founded by Engr. Abdul Al Mamun.';
             } else {
                 $topics = tmthTopicAnswers($pdo, $question);
                 if (!$topics) {
@@ -174,7 +178,7 @@ endif;
         <header class="tmth-chat-heading">
             <h1>TMTH Assistant</h1>
             <?php if ($embedded): ?>
-                <p>আসসালামু আলাইকুম! আপনি কি অনুদান দিতে চান, নাকি TMTH-এর কাজ ও সেবা সম্পর্কে জানতে চান?</p>
+                <p>আসসালামু আলাইকুম! আমি TMTH সহকারী। আপনি কি অনুদান দিতে চান, সহায়তা খুঁজছেন, নাকি আমাদের কাজ সম্পর্কে জানতে চান?</p>
             <?php else: ?>
             <p>Ask about TMTH programmes, campaigns, donations or your own donation history. For account questions, <a href="login.php?next=tmth-chat">sign in on the TMTH login page</a>.</p>
             <?php endif; ?>
@@ -183,7 +187,9 @@ endif;
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
                 <?php if ($embedded): ?>
                     <a href="campaigns.php">অনুদান দিতে চাই</a>
-                    <button type="button" data-chat-question="TMTH-এর পরিচয় ও যোগাযোগ সম্পর্কে জানতে চাই।">তথ্য জানতে চাই</button>
+                    <a href="programs.php">সহায়তা চাই</a>
+                    <a href="index.php#tmth-story-heading">আমাদের কাজ দেখুন</a>
+                    <a href="index.php#footer-contact">যোগাযোগ করুন</a>
                     <button type="button" data-chat-question="আমার অনুদানের ইতিহাস">আমার অনুদানের ইতিহাস</button>
                 <?php else: ?>
                 <button type="button" data-chat-question="How can I donate?">How can I donate?</button>

@@ -50,7 +50,7 @@
                             </a>
                         </li>
                         <li class="mb-2">
-                            <a href="#our-story" class="footer-link">
+                            <a href="index.php#tmth-story-heading" class="footer-link">
                                 <i class="fas fa-chevron-right me-2"></i>About Us
                             </a>
                         </li>
@@ -122,7 +122,7 @@
                             </div>
                             <div class="contact-info">
                                 <h6 class="text-white mb-1">Our Location</h6>
-                                <p class="text-light mb-0">Dhaka, Bangladesh</p>
+                                <p class="text-light mb-0">347/3 West Boundary Road, Narayanganj, Bangladesh</p>
                             </div>
                         </div>
                         <div class="contact-item d-flex align-items-start mb-3">
