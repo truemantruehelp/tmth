@@ -2043,26 +2043,6 @@ $is_homepage = (basename($_SERVER['PHP_SELF']) == 'index.php');
   
 </head>
 <body>
-    <!-- Page Loader - Only for Home Page -->
-    <?php if ($is_homepage): ?>
-    <div class="page-loader" id="pageLoader">
-        <div class="loader-content">
-            <div class="loader-logo">
-                <i class="fas fa-hands-helping"></i> TrueManTrueHelp
-            </div>
-            <div class="loader-text">
-                <span class="loader-word">True</span>
-                <span class="loader-word">Man</span>
-                <span class="loader-word">True</span>
-                <span class="loader-word">Help</span>
-            </div>
-            <div class="loader-progress">
-                <div class="loader-progress-bar"></div>
-            </div>
-        </div>
-    </div>
-    <?php endif; ?>
-    
     <!-- Main Navigation -->
     <nav class="navbar navbar-expand-lg navbar-dark navbar-main">
         <div class="container">
