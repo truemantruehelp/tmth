@@ -57,14 +57,12 @@ function tmthChatDonationHandoff(string $question): ?array
     foreach ($providers as $provider) {
         $name = $names[$provider];
         $details[] = $name . ($bangla ? ' নম্বর: ' : ' number: ') . TMTH_DONATION_MOBILE;
-        $parameters = ['method' => $provider];
         if ($amount !== null) {
-            $parameters['amount'] = $amount;
+            $links[] = [
+                'label' => $bangla ? $name . ' দিয়ে অনুদান' : 'Continue with ' . $name,
+                'url' => 'mobile_donation.php?' . http_build_query(['method' => $provider, 'amount' => $amount]),
+            ];
         }
-        $links[] = [
-            'label' => $bangla ? $name . ' দিয়ে অনুদান' : 'Continue with ' . $name,
-            'url' => 'mobile_donation.php?' . http_build_query($parameters),
-        ];
     }
     if ($amount !== null) {
         $details[] = $bangla ? 'অনুদানের পরিমাণ: ৳' . $amount : 'Donation amount: BDT ' . $amount;
