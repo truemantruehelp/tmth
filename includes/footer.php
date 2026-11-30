@@ -122,7 +122,7 @@
                             </div>
                             <div class="contact-info">
                                 <h6 class="text-white mb-1">Our Location</h6>
-                                <p class="text-light mb-0">347/3 West Boundary Road, Narayanganj, Bangladesh</p>
+                                <p class="text-light mb-0">Kohinoor Villa, 347/3 West Deobog, near Sher-e-Bangla School, first floor on the left, Kalirbazar Post Office, Fatullah, Narayanganj 1400, Bangladesh</p>
                             </div>
                         </div>
                         <div class="contact-item d-flex align-items-start mb-3">
