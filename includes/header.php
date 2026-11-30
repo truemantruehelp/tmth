@@ -2079,6 +2079,9 @@ $is_homepage = (basename($_SERVER['PHP_SELF']) == 'index.php');
                         <a class="nav-link" href="international_research.php">Research</a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link" href="community_comments.php">Comments</a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link" href="tmth_chat.php">Chat</a>
                     </li>
                 </ul>
