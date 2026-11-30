@@ -33,7 +33,7 @@ try {
         'patient_name' => ['Patient name', 100, true, 'text'],
         'birth_date' => ['Date of birth', 10, false, 'date'],
         'history' => ['Symptoms, relevant history and allergies', 4000, false, 'textarea'],
-        'assessment' => ['Clinical assessment', 4000, true, 'textarea'],
+        'assessment' => ['Working diagnosis and clinical assessment', 4000, true, 'textarea'],
         'recommendations' => ['Recommendations and referrals', 4000, true, 'textarea'],
         'prescription' => ['Prescription (medicine, strength, dose, route, frequency and duration)', 4000, false, 'textarea'],
         'registration_number' => ['Doctor registration number (required for prescriptions)', 60, false, 'text'],
@@ -205,7 +205,11 @@ include __DIR__ . '/../includes/program_staff_header.php';
             </select>
         </label>
     <?php endif; ?>
-    <?php workflowFieldInputs($fields, $values); ?>
+    <?php foreach ($fields as $key => $field): ?>
+        <?php if ($gp && $key === 'history') require __DIR__ . '/../includes/gp_symptom_fields.php'; ?>
+        <?php if ($gp && $key === 'prescription') require __DIR__ . '/../includes/gp_medicine_fields.php'; ?>
+        <?php workflowFieldInputs([$key => $field], $values); ?>
+    <?php endforeach; ?>
     <button type="submit">Save record</button>
 </form>
 <h2><?= $gp ? 'Consultation history for this request' : 'Application decision history' ?></h2>
@@ -217,7 +221,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
         <dl>
             <?php foreach ($fields as $key => [$label]): ?>
                 <?php if ($record[$key] !== null): ?>
-                    <dt><?= programEscape($label) ?></dt><dd><?= nl2br(programEscape($record[$key])) ?></dd>
+                    <dt><?= programEscape($key === 'prescription' ? 'Prescription' : $label) ?></dt><dd><?= nl2br(programEscape($record[$key])) ?></dd>
                 <?php endif; ?>
             <?php endforeach; ?>
         </dl>
@@ -229,7 +233,10 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <?php if (count($records) > 50): ?>
     <a href="?id=<?= $id ?>&amp;before=<?= (int) $records[49]['id'] ?>">Older records</a>
 <?php endif; ?>
-<?php if ($gp): ?><script src="../assets/js/gp-patient.js?v=2" defer></script><?php endif; ?>
+<?php if ($gp): ?>
+    <script src="../assets/js/gp-patient.js?v=2" defer></script>
+    <script src="../assets/js/gp-entry.js" defer></script>
+<?php endif; ?>
 </main>
 </body>
 </html>
