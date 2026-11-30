@@ -43,6 +43,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $answer['text'] = $lines ? "Your latest donation records\n" . implode("\n", $lines) : 'No donations are linked to your signed-in account.';
                     $answer['links'][] = ['label' => 'Open your donation history', 'url' => 'donation_history.php'];
                 }
+            } elseif (preg_match('/\b(?:mtb|mutual trust bank|bank account|bank transfer|bank donation|bank details)\b|\bdonat\w*\b.*\bbank\b|ব্যাংক|ব্যাঙ্ক|মিউচুয়াল ট্রাস্ট|মিউচুয়াল ট্রাস্ট|এমটিবি/iu', $question)) {
+                $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+                $answer['text'] = $bangla
+                    ? "TMTH অনুদানের ব্যাংক তথ্য\n\nব্যাংক: Mutual Trust Bank (MTB)\nব্যাংকের অফিস: MTB Corporate Center\nহিসাব নম্বর: 1311001135150\nহিসাবধারী: Mr Abdul Al Mamun\nসম্বোধন: Mr\nপ্রদত্ত নাম: Abdul Al\nপদবি: Mamun\nপছন্দের প্রথম নাম: Abdul"
+                    : "TMTH bank donation details\n\nBank: Mutual Trust Bank (MTB)\nBank office: MTB Corporate Center\nAccount number: 1311001135150\nAccount holder: Mr Abdul Al Mamun\nTitle: Mr\nGiven name: Abdul Al\nLast name: Mamun\nPreferred first name: Abdul";
+                if (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
+                    $answer['text'] .= $bangla ? "\n\nবিকাশ নম্বর: 8801859135478" : "\n\nbKash number: 8801859135478";
+                }
+            } elseif (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
+                $answer['text'] = preg_match('/[\x{0980}-\x{09FF}]/u', $question)
+                    ? 'TMTH অনুদানের বিকাশ নম্বর: 8801859135478'
+                    : 'TMTH donation bKash number: 8801859135478';
             } elseif (preg_match('/\bfounder\b|\bwho\b.{0,40}\b(?:founded|started|established)\b|প্রতিষ্ঠাতা|কে.{0,25}প্রতিষ্ঠা/iu', $question)) {
                 $answer['text'] = preg_match('/[\x{0980}-\x{09FF}]/u', $question)
                     ? 'True Man True Help (TMTH)-এর প্রতিষ্ঠাতা ইঞ্জি. আব্দুল আল মামুন।'
