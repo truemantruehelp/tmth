@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/program_access.php';
 require_once __DIR__ . '/includes/program_workflow.php';
+require_once __DIR__ . '/includes/program_notifications.php';
 
 header('Cache-Control: no-store, private');
 $programs = ['gp' => 'TMTH GP', 'training' => 'দক্ষতা উন্নয়ন প্রশিক্ষণ'];
@@ -56,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)'
             );
             $statement->execute([$selected, $name, $phone, hash('sha256', $selected . ':' . $token)]);
+            $isNewRequest = $statement->rowCount() === 1;
             if ($details !== null) {
                 $requestId = $pdo->lastInsertId();
                 $statement = $pdo->prepare(
@@ -68,6 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->commit();
             unset($_SESSION['program_request_token']);
             $_SESSION['program_request_received'] = true;
+            if ($isNewRequest) {
+                notifyProgramTeam();
+            }
             header('Location: programs.php?program=' . $selected . '#request', true, 303);
             exit;
         } catch (InvalidArgumentException $exception) {
