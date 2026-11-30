@@ -2,6 +2,7 @@
 require_once 'includes/config.php';
 require_once 'includes/tmth_assistant.php';
 require_once 'includes/tmth_chat_email.php';
+require_once 'includes/mobile_donation.php';
 require_once 'includes/tmth_research_answers.php';
 require_once 'includes/tmth_manual_knowledge.php';
 
@@ -43,6 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $answer['text'] = $lines ? "Your latest donation records\n" . implode("\n", $lines) : 'No donations are linked to your signed-in account.';
                     $answer['links'][] = ['label' => 'Open your donation history', 'url' => 'donation_history.php'];
                 }
+            } elseif ($donationHandoff = tmthChatDonationHandoff($question)) {
+                $answer = $donationHandoff;
             } elseif (preg_match('/\b(?:current|ongoing|running|active|latest)\b.{0,45}\bprojects?\b|\bprojects?\b.{0,45}\b(?:current|ongoing|running|active|now|currently)\b|বর্তমান.{0,30}প্রকল্প|চলমান.{0,30}(?:প্রকল্প|কার্যক্রম)|এখন.{0,30}(?:প্রকল্প|কার্যক্রম)|কী কী প্রকল্প|কি কি প্রকল্প/iu', $question)) {
                 $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
                 $projects = $bangla ? [
