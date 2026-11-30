@@ -112,6 +112,7 @@ include __DIR__ . '/includes/header.php';
                 <p>কম্পিউটারের প্রাথমিক দক্ষতা বিষয়ক প্রশিক্ষণের পরবর্তী ব্যাচের জন্য আগ্রহ জানান।</p>
                 <a class="btn btn-primary align-self-start mb-2" href="?program=training#request">প্রশিক্ষণের জন্য আবেদন করুন</a>
                 <a href="tel:+8801859135478">প্রশিক্ষণ সম্পর্কে ফোন করুন</a>
+                <a href="verify_certificate.php">প্রশিক্ষণের সনদ যাচাই করুন</a>
             </div>
         </section>
     </div>

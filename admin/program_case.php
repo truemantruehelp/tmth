@@ -208,6 +208,9 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <?php workflowFieldInputs($fields, $values); ?>
     <button type="submit">Save record</button>
 </form>
+<?php if (!$gp): ?>
+    <p><a href="training_certificate.php?id=<?= (int) $id ?>">Issue or print training certificate</a></p>
+<?php endif; ?>
 <h2><?= $gp ? 'Consultation history for this request' : 'Application decision history' ?></h2>
 <?php if (!$records): ?><p>No records yet.</p><?php endif; ?>
 <?php foreach (array_slice($records, 0, 50) as $record): ?>
