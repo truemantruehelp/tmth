@@ -132,6 +132,24 @@ require __DIR__ . '/../includes/program_staff_header.php';
 <h1><?= programEscape($pageTitle) ?></h1>
 <?php if ($error !== ''): ?><p class="notice error" role="alert"><?= programEscape($error) ?></p><?php endif; ?>
 <?php if ($saved): ?><p class="notice" role="status">Doctor profile saved.</p><?php endif; ?>
+<details class="workflow-record"<?= $doctor && !$verified ? ' open' : '' ?>>
+    <summary>Find or verify a BMDC registration number</summary>
+    <ol>
+        <li>If you need the number, search by the doctor's full professional name on
+            <a href="https://doctime.com.bd/doctors" target="_blank" rel="noopener noreferrer">DocTime</a>
+            or <a href="https://padma-bd.com/consultant/doctors/" target="_blank" rel="noopener noreferrer">Padma Diagnostic Centre</a>.
+            Look for a BMDC number on the profile and compare the specialty and workplace.
+            If the profile has no number, check the doctor's registration certificate.</li>
+        <li>Open the <a href="https://verify.bmdc.org.bd/" target="_blank" rel="noopener noreferrer">official BMDC registration checker</a>.
+            Enter the full number, select MBBS or BDS, and complete the CAPTCHA.
+            Compare the full name, registration status and validity with the doctor's details.</li>
+        <?php if ($isProgrammeAdmin): ?>
+            <li>Save the registration number on the doctor profile and mark it verified after confirming it with BMDC.</li>
+        <?php else: ?>
+            <li>Send your confirmed registration number to the TMTH programme administrator so they can update your profile.</li>
+        <?php endif; ?>
+    </ol>
+</details>
 <?php if ($doctor): ?>
     <?php if ($isProgrammeAdmin): ?><p><a href="gp_doctors.php">Back to doctor directory</a></p><?php endif; ?>
     <h2><?= programEscape($doctor['professional_name'] ?? $doctor['name']) ?></h2>
