@@ -15,9 +15,11 @@
             <a href="program_requests.php">Requests</a>
             <?php if (($access ?? null) === 'gp'): ?>
                 <a href="gp_patient.php">Patient lookup</a>
+                <a href="gp_doctors.php">My doctor profile</a>
             <?php endif; ?>
             <?php if ($isProgrammeAdmin): ?>
                 <a href="program_staff.php">Staff access</a>
+                <a href="gp_doctors.php">Doctor directory</a>
                 <a href="index.php">Admin dashboard</a>
             <?php endif; ?>
             <a href="../logout.php">Sign out</a>
