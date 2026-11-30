@@ -75,6 +75,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
                     $answer['text'] .= $bangla ? "\n\nবিকাশ নম্বর: 8801859135478" : "\n\nbKash number: 8801859135478";
                 }
+                if (preg_match('/\bnagad\b|নগদ/iu', $question)) {
+                    $answer['text'] .= $bangla ? "\n\nনগদ নম্বর: 8801859135478" : "\n\nNagad number: 8801859135478";
+                }
+            } elseif (preg_match('/\bnagad\b|নগদ/iu', $question)) {
+                $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+                $answer['text'] = $bangla
+                    ? 'TMTH অনুদানের নগদ নম্বর: 8801859135478'
+                    : 'TMTH donation Nagad number: 8801859135478';
+                if (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
+                    $answer['text'] .= $bangla ? "\nবিকাশ নম্বর: 8801859135478" : "\nbKash number: 8801859135478";
+                }
             } elseif (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
                 $answer['text'] = preg_match('/[\x{0980}-\x{09FF}]/u', $question)
                     ? 'TMTH অনুদানের বিকাশ নম্বর: 8801859135478'
