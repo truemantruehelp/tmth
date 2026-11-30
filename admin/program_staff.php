@@ -80,6 +80,7 @@ try {
 include __DIR__ . '/../includes/program_staff_header.php';
 ?>
 <h1>Programme staff access</h1>
+<p><a href="community_comments.php">Moderate community comments</a></p>
 <p><a href="chat_knowledge.php">Manage chatbot knowledge</a></p>
 <p><a href="research_submissions.php">Review research submissions</a></p>
 <p><a href="gp_service_certificates.php">Issue or print doctor service certificates</a></p>
