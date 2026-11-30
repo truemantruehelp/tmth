@@ -1,14 +1,27 @@
 <?php
 // admin/users.php
 require_once '../includes/config.php';
-if (!isLoggedIn() || !isAdmin()) redirect('../login.php');
+require_once '../includes/program_access.php';
+requireProgramAccess($pdo, true);
+
+$_SESSION['tmth_manage_users_token'] ??= bin2hex(random_bytes(32));
+$success = $_SESSION['tmth_manage_users_message'] ?? null;
+unset($_SESSION['tmth_manage_users_message']);
 
 $page_title = "Manage Users";
-include 'header.php';
+
 
 // Handle user deletion
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_user'])) {
-    $user_id = $_POST['user_id'];
+    if (!hash_equals($_SESSION['tmth_manage_users_token'], (string) filter_input(INPUT_POST, 'token'))) {
+        http_response_code(403);
+        exit('Refresh the page and try again.');
+    }
+    $user_id = filter_input(INPUT_POST, 'user_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$user_id) {
+        http_response_code(422);
+        exit('Select a valid account.');
+    }
     
     // Prevent admin from deleting themselves
     if ($user_id == $_SESSION['user_id']) {
@@ -54,11 +67,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_user'])) {
                 
                 $success = "User deleted successfully! Donations have been preserved as guest donations.";
             } else {
+                $pdo->rollBack();
                 $error = "User not found!";
             }
         } catch(PDOException $e) {
-            $pdo->rollBack();
-            $error = "Failed to delete user: " . $e->getMessage();
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $error = "Failed to delete user.";
         }
     }
 }
@@ -91,10 +105,10 @@ $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) 
 
 try {
     $stmt = $pdo->prepare("
-        SELECT u.*, 
+        SELECT u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at, s.program,
                (SELECT COUNT(*) FROM donations WHERE donor_id = u.id) as donation_count,
                (SELECT SUM(amount) FROM donations WHERE donor_id = u.id AND status = 'completed') as total_donated
-        FROM users u 
+        FROM users u LEFT JOIN tmth_program_staff s ON s.user_id = u.id
         $where_sql
         ORDER BY u.created_at DESC
     ");
@@ -110,7 +124,10 @@ $total_users = $pdo->query("SELECT COUNT(*) as count FROM users")->fetch(PDO::FE
 $total_admins = $pdo->query("SELECT COUNT(*) as count FROM users WHERE role = 'admin'")->fetch(PDO::FETCH_ASSOC)['count'];
 $active_users = $pdo->query("SELECT COUNT(*) as count FROM users WHERE status = 'active'")->fetch(PDO::FETCH_ASSOC)['count'];
 $regular_users = $total_users - $total_admins;
+include __DIR__ . "/header.php";
 ?>
+
+<p><a class="btn btn-primary" href="edit_user.php">Create user</a></p>
 
 <!-- Stats Cards with Gradient Backgrounds -->
 <div class="row mb-4">
@@ -147,7 +164,7 @@ $regular_users = $total_users - $total_admins;
                         <div class="h2 mb-0 font-weight-bold text-white"><?php echo $active_users; ?></div>
                         <div class="mt-2 text-white-50 small">
                             <i class="fas fa-user-check me-1"></i>
-                            <span><?php echo number_format(($active_users/$total_users)*100, 1); ?>% active rate</span>
+                            <span><?php echo number_format(($active_users/max(1, $total_users))*100, 1); ?>% active rate</span>
                         </div>
                     </div>
                     <div class="col-auto">
@@ -306,7 +323,7 @@ $regular_users = $total_users - $total_admins;
                                 </div>
                             </td>
                             <td>
-                                <div class="text-dark"><?php echo htmlspecialchars($user['email']); ?></div>
+                                <div class="text-dark"><?php echo htmlspecialchars($user['email'] ?? ''); ?></div>
                                 <?php if($user['phone']): ?>
                                     <small class="text-muted"><?php echo htmlspecialchars($user['phone']); ?></small>
                                 <?php endif; ?>
@@ -314,7 +331,7 @@ $regular_users = $total_users - $total_admins;
                             <td>
                                 <span class="badge bg-<?php echo $user['role'] == 'admin' ? 'danger' : 'primary'; ?> rounded-pill">
                                     <i class="fas fa-<?php echo $user['role'] == 'admin' ? 'user-shield' : 'user'; ?> me-1"></i>
-                                    <?php echo ucfirst($user['role']); ?>
+                                    <?php echo ($user['role'] === 'admin' ? 'Administrator' : (['gp' => 'Doctor', 'training' => 'Trainer'][$user['program']] ?? 'User')); ?>
                                 </span>
                             </td>
                             <td>
@@ -333,31 +350,13 @@ $regular_users = $total_users - $total_admins;
                             </td>
                             <td>
                                 <div class="btn-group btn-group-sm">
-                                    <button type="button" class="btn btn-outline-primary rounded-start" data-bs-toggle="modal" data-bs-target="#viewUserModal" 
-                                            data-user='<?php echo json_encode($user); ?>'>
-                                        <i class="fas fa-eye"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-outline-warning" onclick="editUser(<?php echo $user['id']; ?>)">
-                                        <i class="fas fa-edit"></i>
-                                    </button>
-                                    <?php if($user['id'] != $_SESSION['user_id']): ?>
-                                        <?php if($user['status'] == 'active'): ?>
-                                            <button type="button" class="btn btn-outline-secondary" onclick="toggleUserStatus(<?php echo $user['id']; ?>, 'inactive')">
-                                                <i class="fas fa-user-slash"></i>
-                                            </button>
-                                        <?php else: ?>
-                                            <button type="button" class="btn btn-outline-success" onclick="toggleUserStatus(<?php echo $user['id']; ?>, 'active')">
-                                                <i class="fas fa-user-check"></i>
-                                            </button>
-                                        <?php endif; ?>
-                                        <!-- DELETE BUTTON -->
-                                        <button type="button" class="btn btn-outline-danger rounded-end" onclick="confirmDelete(<?php echo $user['id']; ?>, '<?php echo htmlspecialchars($user['name']); ?>', '<?php echo htmlspecialchars($user['email']); ?>', <?php echo $user['donation_count']; ?>)">
-                                            <i class="fas fa-trash"></i>
-                                        </button>
-                                    <?php else: ?>
-                                        <button type="button" class="btn btn-outline-secondary rounded-end" disabled title="Cannot modify your own account">
-                                            <i class="fas fa-ban"></i>
-                                        </button>
+                                    <a class="btn btn-outline-warning" href="edit_user.php?id=<?= (int) $user['id'] ?>">Edit</a>
+                                    <?php if ((int) $user['id'] !== (int) $_SESSION['user_id']): ?>
+                                        <button type="button" class="btn btn-outline-danger"
+                                                data-delete-id="<?= (int) $user['id'] ?>"
+                                                data-delete-name="<?= programEscape($user['name']) ?>"
+                                                data-delete-email="<?= programEscape($user['email'] ?? '') ?>"
+                                                data-delete-donations="<?= (int) $user['donation_count'] ?>">Delete</button>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -367,24 +366,6 @@ $regular_users = $total_users - $total_admins;
                 </table>
             </div>
         <?php endif; ?>
-    </div>
-</div>
-
-<!-- View User Modal -->
-<div class="modal fade" id="viewUserModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header bg-gradient-primary text-white">
-                <h5 class="modal-title"><i class="fas fa-user me-2"></i>User Details</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body" id="userDetails">
-                <!-- Content will be loaded via JavaScript -->
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
     </div>
 </div>
 
@@ -414,6 +395,7 @@ $regular_users = $total_users - $total_admins;
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <form method="POST" id="deleteUserForm">
                     <input type="hidden" name="delete_user" value="1">
+                    <input type="hidden" name="token" value="<?= programEscape($_SESSION['tmth_manage_users_token']) ?>">
                     <input type="hidden" name="user_id" id="deleteUserId">
                     <button type="submit" class="btn btn-danger">Delete User</button>
                 </form>
@@ -423,89 +405,16 @@ $regular_users = $total_users - $total_admins;
 </div>
 
 <script>
-// View User Details
-document.addEventListener('DOMContentLoaded', function() {
-    const viewModal = document.getElementById('viewUserModal');
-    if (viewModal) {
-        viewModal.addEventListener('show.bs.modal', function(event) {
-            const button = event.relatedTarget;
-            const user = JSON.parse(button.getAttribute('data-user'));
-            
-            const modalBody = document.getElementById('userDetails');
-            modalBody.innerHTML = `
-                <div class="row">
-                    <div class="col-md-4 text-center mb-4">
-                        <img src="https://ui-avatars.com/api/?name=${encodeURIComponent(user.name)}&background=4361ee&color=fff&size=200" 
-                             class="rounded-circle mb-3" width="120" height="120">
-                        <h5 class="text-dark">${user.name}</h5>
-                        <span class="badge bg-${user.role === 'admin' ? 'danger' : 'primary'} rounded-pill">
-                            ${user.role}
-                        </span>
-                    </div>
-                    <div class="col-md-8">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <div class="card border-0 bg-light mb-3">
-                                    <div class="card-body">
-                                        <h6 class="card-title"><i class="fas fa-info-circle me-2"></i>Personal Information</h6>
-                                        <p><strong>Email:</strong> ${user.email}</p>
-                                        <p><strong>Phone:</strong> ${user.phone || 'N/A'}</p>
-                                        <p><strong>Status:</strong> <span class="badge bg-${user.status === 'active' ? 'success' : 'secondary'}">${user.status}</span></p>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="card border-0 bg-light mb-3">
-                                    <div class="card-body">
-                                        <h6 class="card-title"><i class="fas fa-chart-bar me-2"></i>Donation Stats</h6>
-                                        <p><strong>Total Donations:</strong> <span class="fw-bold">${user.donation_count}</span></p>
-                                        <p><strong>Total Amount:</strong> <span class="text-success fw-bold">৳${parseFloat(user.total_donated || 0).toLocaleString()}</span></p>
-                                        <p><strong>Member Since:</strong> ${new Date(user.created_at).toLocaleDateString()}</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        ${user.address ? `
-                        <div class="row">
-                            <div class="col-12">
-                                <div class="card border-0 bg-light">
-                                    <div class="card-body">
-                                        <h6 class="card-title"><i class="fas fa-map-marker-alt me-2"></i>Address</h6>
-                                        <p class="mb-0">${user.address}</p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        ` : ''}
-                    </div>
-                </div>
-            `;
-        });
-    }
+document.querySelectorAll('[data-delete-id]').forEach(button => {
+    button.addEventListener('click', () => {
+        const account = button.dataset;
+        document.getElementById('deleteUserId').value = account.deleteId;
+        document.getElementById('deleteUserName').textContent = account.deleteName;
+        document.getElementById('deleteUserEmail').textContent = account.deleteEmail;
+        document.getElementById('deleteUserDonations').textContent = account.deleteDonations;
+        new bootstrap.Modal(document.getElementById('deleteUserModal')).show();
+    });
 });
-
-function toggleUserStatus(userId, status) {
-    const action = status === 'active' ? 'activate' : 'deactivate';
-    if(confirm(`Are you sure you want to ${action} this user?`)) {
-        window.location.href = `update_user.php?id=${userId}&status=${status}`;
-    }
-}
-
-function editUser(userId) {
-    // Redirect to edit user page
-    window.location.href = 'edit_user.php?id=' + userId;
-}
-
-// Delete user confirmation
-function confirmDelete(userId, userName, userEmail, donationCount) {
-    document.getElementById('deleteUserId').value = userId;
-    document.getElementById('deleteUserName').textContent = userName;
-    document.getElementById('deleteUserEmail').textContent = userEmail;
-    document.getElementById('deleteUserDonations').textContent = donationCount;
-    
-    const deleteModal = new bootstrap.Modal(document.getElementById('deleteUserModal'));
-    deleteModal.show();
-}
 </script>
 
 <style>

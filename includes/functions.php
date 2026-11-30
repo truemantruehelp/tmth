@@ -16,7 +16,15 @@ function isLoggedIn() {
  * Check if user is admin
  */
 function isAdmin() {
-    return isset($_SESSION['user_role']) && $_SESSION['user_role'] == 'admin';
+    global $pdo;
+    if (!isLoggedIn() || ($_SESSION['user_role'] ?? '') !== 'admin' ||
+        empty($_SESSION['password_authenticated']) || !empty($_SESSION['guest_user'])) {
+        return false;
+    }
+    $query = $pdo->prepare("SELECT 1 FROM users
+                            WHERE id = ? AND role = 'admin' AND status = 'active' AND COALESCE(is_guest, 0) = 0");
+    $query->execute([$_SESSION['user_id']]);
+    return (bool) $query->fetchColumn();
 }
 
 /**
@@ -53,7 +61,7 @@ function getUserByPhone($phone) {
 function loginUser($email, $password) {
     $user = getUserByEmail($email);
     
-    if ($user && password_verify($password, $user['password'])) {
+    if ($user && ($user['status'] ?? '') === 'active' && password_verify($password, $user['password'])) {
         session_regenerate_id(true);
         $_SESSION['password_authenticated'] = true;
         unset($_SESSION['guest_user']);
@@ -77,7 +85,7 @@ function loginUserWithEmailOrPhone($login, $password) {
     $stmt->execute([$login, $login]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
     
-    if ($user && password_verify($password, $user['password'])) {
+    if ($user && ($user['status'] ?? '') === 'active' && password_verify($password, $user['password'])) {
         session_regenerate_id(true);
         $_SESSION['password_authenticated'] = true;
         unset($_SESSION['guest_user']);
