@@ -36,7 +36,7 @@ try {
 
 include 'includes/header.php';
 ?>
-<link rel="stylesheet" href="assets/css/home.css?v=20261129">
+<link rel="stylesheet" href="assets/css/home.css?v=20261130">
 <main id="main-content" class="tmth-home">
     <section class="home-hero" aria-labelledby="home-title">
         <div class="container home-hero-grid">
@@ -50,6 +50,31 @@ include 'includes/header.php';
                 </div>
             </div>
             <img src="assets/images/slider/home-slider-1.jpg" alt="" fetchpriority="high" class="home-hero-photo">
+        </div>
+    </section>
+
+    <section class="home-programme" aria-labelledby="programme-heading">
+        <div class="container">
+            <div class="home-programme-panel">
+                <div class="home-programme-copy" lang="bn">
+                    <h2 id="programme-heading">স্বল্প খরচে জিপি স্বাস্থ্যসেবা ও দক্ষতা উন্নয়ন প্রশিক্ষণ</h2>
+                    <p>ট্রু ম্যান ট্রু হেল্প (TMTH) স্বল্প খরচে জিপি চিকিৎসকের পরামর্শ ও দক্ষতা উন্নয়ন প্রশিক্ষণ চালু করছে।</p>
+                    <p>এই ওয়েবসাইট থেকেই আবেদন করুন। অনলাইনে আবেদন করতে অসুবিধা হলে বাড়ির কাছের কোনো কম্পিউটার বা অনলাইন সেবার দোকানে গিয়ে আবেদন ফরম পূরণে সহায়তা নিন।</p>
+                    <div class="home-actions">
+                        <a class="home-button home-button-light" href="programs.php?program=gp#request">জিপি সেবার আবেদন</a>
+                        <a class="home-button home-button-outline" href="programs.php?program=training#request">প্রশিক্ষণের আবেদন</a>
+                    </div>
+                </div>
+                <div class="home-programme-copy" lang="en">
+                    <h2>Low-cost GP consultations and skills training</h2>
+                    <p>True Man True Help (TMTH) is launching affordable GP consultations and skills development training.</p>
+                    <p>Apply on this website. If you need help applying online, ask a nearby computer or online services shop to help you fill in the form.</p>
+                    <div class="home-actions">
+                        <a class="home-button home-button-light" href="programs.php?program=gp#request">Request a GP consultation</a>
+                        <a class="home-button home-button-outline" href="programs.php?program=training#request">Apply for training</a>
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
 
