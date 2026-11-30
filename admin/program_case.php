@@ -26,6 +26,21 @@ try {
         exit('Record not found.');
     }
 
+    $doctorProfile = null;
+    if ($gp) {
+        try {
+            $profile = $pdo->prepare(
+                'SELECT professional_name, registration_number FROM tmth_gp_doctor_profiles
+                 WHERE user_id = ? AND verified_at IS NOT NULL AND registration_number IS NOT NULL'
+            );
+            $profile->execute([$_SESSION['user_id']]);
+            $doctorProfile = $profile->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (PDOException $exception) {
+            // Existing installs can still record consultations before applying the profile migration.
+            if ($exception->getCode() !== '42S02') throw $exception;
+        }
+    }
+
     $patient = $gp ? gpPatientForRequest($pdo, $id) : null;
     $patientNumber = '';
     $registerPatient = false;
@@ -45,6 +60,7 @@ try {
     $values = $gp ? [
         'patient_name' => $patient['full_name'] ?? $request['applicant_name'],
         'birth_date' => $patient['birth_date'] ?? '',
+        'registration_number' => $doctorProfile['registration_number'] ?? '',
     ] : [];
     $decision = '';
     $_SESSION['tmth_case_token'] ??= bin2hex(random_bytes(32));
@@ -65,6 +81,10 @@ try {
             }
             $data = workflowFields($fields);
             if ($gp) {
+                if ($doctorProfile) {
+                    $data['registration_number'] = $doctorProfile['registration_number'];
+                    $values['registration_number'] = $data['registration_number'];
+                }
                 if (!workflowDate($data['birth_date']) || !workflowDate($data['follow_up']) ||
                     ($data['prescription'] !== null && $data['registration_number'] === null)) {
                     throw new InvalidArgumentException('Dates or doctor registration number');
@@ -83,15 +103,19 @@ try {
                     exit;
                 }
                 gpLinkPatient($pdo, $id, $data, $patientNumber, $registerPatient, $request['phone']);
-                $doctor = $pdo->prepare('SELECT name FROM users WHERE id = ?');
-                $doctor->execute([$_SESSION['user_id']]);
+                $doctorName = $doctorProfile['professional_name'] ?? null;
+                if ($doctorName === null) {
+                    $doctor = $pdo->prepare('SELECT name FROM users WHERE id = ?');
+                    $doctor->execute([$_SESSION['user_id']]);
+                    $doctorName = $doctor->fetchColumn();
+                }
                 $stmt = $pdo->prepare(
                     'INSERT INTO tmth_gp_encounters
                      (request_id, doctor_id, doctor_name, patient_name, birth_date, history, assessment,
                       recommendations, prescription, registration_number, follow_up, submission_key)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id'
                 );
-                $stmt->execute([$id, $_SESSION['user_id'], $doctor->fetchColumn(), ...array_values($data), $submissionKey]);
+                $stmt->execute([$id, $_SESSION['user_id'], $doctorName, ...array_values($data), $submissionKey]);
                 $pdo->commit();
             } else {
                 $decision = (string) filter_input(INPUT_POST, 'decision');
@@ -208,7 +232,13 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <?php foreach ($fields as $key => $field): ?>
         <?php if ($gp && $key === 'history') require __DIR__ . '/../includes/gp_symptom_fields.php'; ?>
         <?php if ($gp && $key === 'prescription') require __DIR__ . '/../includes/gp_medicine_fields.php'; ?>
-        <?php workflowFieldInputs([$key => $field], $values); ?>
+        <?php if ($key === 'registration_number' && $doctorProfile): ?>
+            <label>BMDC registration number (verified profile)
+                <input name="registration_number" value="<?= programEscape($values[$key]) ?>" readonly>
+            </label>
+        <?php else: ?>
+            <?php workflowFieldInputs([$key => $field], $values); ?>
+        <?php endif; ?>
     <?php endforeach; ?>
     <button type="submit">Save record</button>
 </form>
