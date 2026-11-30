@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS tmth_chat_knowledge (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(150) NOT NULL,
+    keywords VARCHAR(400) NULL,
+    source_url VARCHAR(500) NOT NULL,
+    answer TEXT NOT NULL,
+    answer_bn TEXT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY ix_chat_knowledge_active (active, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

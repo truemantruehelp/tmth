@@ -2,6 +2,7 @@
 require_once 'includes/config.php';
 require_once 'includes/tmth_assistant.php';
 require_once 'includes/tmth_research_answers.php';
+require_once 'includes/tmth_manual_knowledge.php';
 
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: same-origin');
@@ -45,6 +46,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     : 'True Man True Help (TMTH) was founded by Engr. Abdul Al Mamun.';
             } elseif (preg_match('/\b(?:features?|site overview|website details|what (?:can|does) (?:i|tmth|this website))\b|ওয়েবসাইটের সুবিধা|ওয়েবসাইটের সুবিধা|সব ফিচার|সব সেবা|কি কি সেবা|কী কী সেবা/iu', $question)) {
                 $answer = tmthWebsiteOverview((bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question));
+            } elseif ($knowledgeAnswer = tmthManualKnowledgeAnswer($pdo, $question, (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question))) {
+                $answer = $knowledgeAnswer;
             } elseif ($researchAnswer = tmthResearchAnswer($pdo, $question, (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question))) {
                 $answer = $researchAnswer;
             } else {
