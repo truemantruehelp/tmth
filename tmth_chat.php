@@ -1,6 +1,7 @@
 <?php
 require_once 'includes/config.php';
 require_once 'includes/tmth_assistant.php';
+require_once 'includes/tmth_research_answers.php';
 
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: same-origin');
@@ -42,14 +43,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $answer['text'] = preg_match('/[\x{0980}-\x{09FF}]/u', $question)
                     ? 'True Man True Help (TMTH)-এর প্রতিষ্ঠাতা ইঞ্জি. আব্দুল আল মামুন।'
                     : 'True Man True Help (TMTH) was founded by Engr. Abdul Al Mamun.';
+            } elseif (preg_match('/\b(?:features?|site overview|website details|what (?:can|does) (?:i|tmth|this website))\b|ওয়েবসাইটের সুবিধা|ওয়েবসাইটের সুবিধা|সব ফিচার|সব সেবা|কি কি সেবা|কী কী সেবা/iu', $question)) {
+                $answer = tmthWebsiteOverview((bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question));
+            } elseif ($researchAnswer = tmthResearchAnswer($pdo, $question, (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question))) {
+                $answer = $researchAnswer;
             } else {
                 $topics = tmthTopicAnswers($pdo, $question);
                 if (!$topics) {
                     $answer['text'] = 'Ask about TMTH programmes, donations, campaigns, or contact details.';
                     $answer['links'][] = ['label' => 'Contact TMTH', 'url' => 'index.php#footer-contact'];
                 } else {
-                    $model = tmthHostedAnswer($topics, (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question));
-                    $answer['text'] = $model ?? implode("\n\n", array_column($topics, 'summary'));
+                    $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+                    if ($topics[0]['bangla'] !== null) {
+                        $topics = array_values(array_filter($topics, static fn(array $topic): bool =>
+                            $topic['score'] === $topics[0]['score'] && $topic['bangla'] !== null));
+                        $answer['text'] = implode("\n\n", array_column($topics, $bangla ? 'bangla' : 'summary'));
+                    } else {
+                        $model = tmthHostedAnswer($topics, $bangla);
+                        $answer['text'] = $model ?? implode("\n\n", array_column($topics, 'summary'));
+                    }
                     foreach ($topics as $topic) {
                         $answer['links'][] = ['label' => $topic['title'], 'url' => $topic['link']];
                     }
@@ -186,12 +198,20 @@ endif;
         <div class="tmth-chat-body">
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
                 <?php if ($embedded): ?>
+                    <button type="button" data-chat-question="ওয়েবসাইটের সুবিধা কী কী?">ওয়েবসাইটের সুবিধা</button>
+                    <?php if (is_readable(__DIR__ . '/includes/research_directory.txt')): ?>
+                        <button type="button" data-chat-question="গবেষণা ডিরেক্টরি">গবেষণা ও প্রকাশনা</button>
+                    <?php endif; ?>
                     <a href="campaigns.php">অনুদান দিতে চাই</a>
                     <a href="programs.php">সহায়তা চাই</a>
                     <a href="index.php#tmth-story-heading">আমাদের কাজ দেখুন</a>
                     <a href="index.php#footer-contact">যোগাযোগ করুন</a>
                     <button type="button" data-chat-question="আমার অনুদানের ইতিহাস">আমার অনুদানের ইতিহাস</button>
                 <?php else: ?>
+                <button type="button" data-chat-question="What are the website features?">Website features</button>
+                <?php if (is_readable(__DIR__ . '/includes/research_directory.txt')): ?>
+                    <button type="button" data-chat-question="International research directory">Research and publications</button>
+                <?php endif; ?>
                 <button type="button" data-chat-question="How can I donate?">How can I donate?</button>
                 <button type="button" data-chat-question="Who receives donations?">Who receives donations?</button>
                 <button type="button" data-chat-question="Show my donation history">My donation history</button>

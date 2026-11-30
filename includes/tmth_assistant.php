@@ -27,6 +27,32 @@ function tmthDonorRecords(PDO $pdo, int $id, int $limit, int $offset = 0): array
     return $query->fetchAll(PDO::FETCH_ASSOC);
 }
 
+function tmthWebsiteOverview(bool $bangla): array
+{
+    $features = [
+        ['GP appointments', 'জিপি চিকিৎসকের অ্যাপয়েন্টমেন্ট', 'programs.php?program=gp#request'],
+        ['Skills training applications', 'দক্ষতা উন্নয়ন প্রশিক্ষণের আবেদন', 'programs.php?program=training#request'],
+        ['General assistance application', 'সাধারণ সহায়তার আবেদন', 'application.php'],
+        ['Email the services guide PDF', 'সেবার তথ্যের পিডিএফ ইমেইলে নিন', 'services_guide.php'],
+        ['Verify a doctor’s TMTH service', 'চিকিৎসকের TMTH সেবার সনদ যাচাই', 'verify_doctor_service.php'],
+        ['Verify a training certificate', 'প্রশিক্ষণের সনদ যাচাই', 'verify_certificate.php'],
+        ['Campaigns and donations', 'ক্যাম্পেইন ও অনুদান', 'campaigns.php'],
+        ['My donation history (sign-in required)', 'আমার অনুদানের ইতিহাস (লগইন প্রয়োজন)', 'donation_history.php'],
+        ['Project impact and updates', 'প্রকল্পের অগ্রগতি ও কার্যক্রম', 'index.php#at-a-glance'],
+        ['Photo gallery', 'ছবির গ্যালারি', 'gallery.php'],
+        ['Contact TMTH', 'TMTH-এর সঙ্গে যোগাযোগ', 'index.php#footer-contact'],
+    ];
+
+    return [
+        'text' => $bangla
+            ? "TMTH ওয়েবসাইট থেকে স্বল্প খরচের জিপি পরামর্শ ও দক্ষতা উন্নয়ন প্রশিক্ষণের জন্য আবেদন করুন। অনলাইনে সহায়তা লাগলে কাছের কম্পিউটার বা অনলাইন সেবার দোকানে ফরম পূরণে সহায়তা নিন।\n\nনীচের লিংকগুলো থেকে সেবার পিডিএফ ইমেইলে নিতে, সনদ যাচাই করতে, অনুদান দিতে বা অন্যান্য তথ্য দেখতে পারবেন। চিকিৎসকের সনদ যাচাইয়ে বিএমডিসি নিবন্ধন নম্বর এবং প্রশিক্ষণের সনদ যাচাইয়ে সনদ আইডি লাগবে।"
+            : "Apply online for low-cost GP consultations or skills training. If you need help applying, a nearby computer or online services shop can assist.\n\nUse the links below to request the services PDF, verify certificates, donate or explore TMTH. To verify a doctor’s TMTH service, use their BMDC registration number. For training completion, use the certificate ID.",
+        'links' => array_map(static fn(array $item): array => [
+            'label' => $item[$bangla ? 1 : 0], 'url' => $item[2],
+        ], $features),
+    ];
+}
+
 function tmthPublicTopics(PDO $pdo): array
 {
     $topics = [
@@ -40,6 +66,18 @@ function tmthPublicTopics(PDO $pdo): array
             'TMTH GP accepts requests for a primary-care appointment. Submit the form with your name and a Bangladesh mobile number. The team contacts you to arrange the appointment.', 'programs.php?program=gp'],
         ['Skill development training', 'training skills education course learn computer প্রশিক্ষণ কম্পিউটার',
             'Use the Skill Development Training application on the programmes page to express interest. The form collects your locality, education, experience, availability and motivation. The team contacts you by phone.', 'programs.php?program=training'],
+        ['Email the services guide PDF', 'pdf brochure booklet leaflet guide email inbox attachment catalogue service list পিডিএফ গাইড ব্রোশিওর ইমেইল ইনবক্স তালিকা',
+            'Open the services guide page, enter your email address and request the PDF. The guide is available after TMTH uploads it.', 'services_guide.php',
+            'সেবার তথ্যের পেজে আপনার ইমেইল ঠিকানা দিয়ে পিডিএফ চেয়ে পাঠান। TMTH গাইড আপলোড করলে এটি পাওয়া যাবে।'],
+        ['Verify a training certificate', 'training student course completion certificate verify verification authenticity trainee প্রশিক্ষণ প্রশিক্ষণের শিক্ষার্থী কোর্স সনদ সার্টিফিকেট আইডি যাচাই',
+            'Enter the full certificate ID on the training verification page. A match shows the student’s name, course and completion date.', 'verify_certificate.php',
+            'প্রশিক্ষণের সনদ যাচাইয়ের পেজে সম্পূর্ণ সনদ আইডি দিন। মিললে শিক্ষার্থীর নাম, কোর্স ও সমাপ্তির তারিখ দেখা যাবে।'],
+        ['Verify a doctor’s TMTH service', 'doctor doctors physician bmdc registration service experience tenure certificate verify verification চিকিৎসক চিকিৎসকের ডাক্তার ডাক্তারের বিএমডিসি নিবন্ধন রেজিস্ট্রেশন অভিজ্ঞতা মেয়াদ সনদ যাচাই',
+            'Enter the full BMDC registration number on TMTH’s doctor service verification page to see TMTH-issued certificates, roles and service dates. Check current registration or licence validity with BMDC.', 'verify_doctor_service.php',
+            'চিকিৎসকের সম্পূর্ণ বিএমডিসি নিবন্ধন নম্বর দিয়ে TMTH-এর সেবা সনদ, দায়িত্ব ও সেবার মেয়াদ দেখুন। বর্তমান নিবন্ধন বা লাইসেন্সের বৈধতা বিএমডিসিতে যাচাই করুন।'],
+        ['Staff tools', 'staff dashboard doctor directory profile patient barcode prescription autocomplete trainer admin upload স্টাফ ড্যাশবোর্ড রোগী বারকোড প্রেসক্রিপশন প্রশাসক',
+            'Authorised staff can use the GP patient history and ID barcode, prescription entry and printing, and the training review and certificate tools. Administrators can manage staff, doctor profiles, service certificates and the public services PDF. Sign in to use your assigned tools.', 'admin/program_requests.php',
+            'অনুমোদিত কর্মীরা রোগীর ইতিহাস ও আইডি বারকোড, প্রেসক্রিপশন তৈরি ও প্রিন্ট, প্রশিক্ষণের আবেদন পর্যালোচনা এবং সনদ তৈরি করতে পারেন। অ্যাডমিনরা কর্মী, চিকিৎসকের প্রোফাইল, সেবা সনদ ও সেবার পিডিএফ পরিচালনা করেন। অনুমোদিত সুবিধা ব্যবহার করতে লগইন করুন।'],
         ['Impact and project goal', 'impact goal project projects completed totals progress লক্ষ্য প্রকল্প',
             'TMTH aims to deliver 1,000 projects and will share progress updates. At a Glance shows verified donation, donor and activity figures when available.', 'index.php#at-a-glance'],
         ['Gallery', 'photo gallery pictures photos ছবি গ্যালারি',
@@ -72,11 +110,13 @@ function tmthTopicAnswers(PDO $pdo, string $question): array
     $words = preg_split('/[^\p{L}\p{M}\p{N}]+/u', strtolower($question), -1, PREG_SPLIT_NO_EMPTY);
     $words = array_diff(array_unique($words ?: []), ['how', 'what', 'when', 'where', 'can', 'you', 'the', 'our', 'my', 'and', 'who', 'does', 'this', 'tell', 'show', 'for', 'help', 'tmth']);
     $matches = [];
-    foreach (tmthPublicTopics($pdo) as [$title, $keywords, $summary, $link]) {
+    foreach (tmthPublicTopics($pdo) as $topic) {
+        [$title, $keywords, $summary, $link] = $topic;
         $terms = preg_split('/[^\p{L}\p{M}\p{N}]+/u', strtolower($keywords), -1, PREG_SPLIT_NO_EMPTY);
         $score = count(array_intersect($words, array_unique($terms ?: [])));
         if ($score > 0) {
-            $matches[] = ['score' => $score, 'title' => $title, 'summary' => $summary, 'link' => $link];
+            $matches[] = ['score' => $score, 'title' => $title, 'summary' => $summary, 'link' => $link,
+                'bangla' => $topic[4] ?? null];
         }
     }
     usort($matches, static fn(array $a, array $b): int => $b['score'] <=> $a['score']);
