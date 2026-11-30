@@ -80,6 +80,7 @@ try {
 include __DIR__ . '/../includes/program_staff_header.php';
 ?>
 <h1>Programme staff access</h1>
+<p><a href="research_submissions.php">Review research submissions</a></p>
 <p><a href="gp_service_certificates.php">Issue or print doctor service certificates</a></p>
 <p><a href="services_guide.php">Upload the public services guide PDF</a></p>
 <p>Give an existing TMTH account access to one programme. Use the same form to change an assignment.</p>

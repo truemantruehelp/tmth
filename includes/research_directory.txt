@@ -1,0 +1,128 @@
+[United Kingdom]
+Institute of Development Studies|ids.ac.uk
+ODI Global|odi.org
+International Institute for Environment and Development|iied.org
+International Growth Centre|theigc.org
+Development Pathways|developmentpathways.co.uk
+Oxford Policy Management|opml.co.uk
+Nuffield Foundation|nuffieldfoundation.org
+Joseph Rowntree Foundation|jrf.org.uk
+Nesta|nesta.org.uk
+The Health Foundation|health.org.uk
+The King's Fund|kingsfund.org.uk
+Bond|bond.org.uk
+Evidence Aid|evidenceaid.org
+Cochrane|cochrane.org
+NatCen Social Research|natcen.ac.uk
+[United States]
+RAND|rand.org
+Brookings Institution|brookings.edu
+Urban Institute|urban.org
+RTI International|rti.org
+FHI 360|fhi360.org
+Population Council|popcouncil.org
+Innovations for Poverty Action|poverty-action.org
+J-PAL|povertyactionlab.org
+IDinsight|idinsight.org
+Center for Global Development|cgdev.org
+Mathematica|mathematica.org
+MDRC|mdrc.org
+Child Trends|childtrends.org
+World Resources Institute|wri.org
+PATH|path.org
+[Canada]
+International Development Research Centre|idrc-crdi.ca
+International Institute for Sustainable Development|iisd.org
+Centre for International Governance Innovation|cigionline.org
+Canadian Institute for Health Information|cihi.ca
+Canadian Institutes of Health Research|cihr-irsc.gc.ca
+Canadian Centre for Policy Alternatives|policyalternatives.ca
+Institute for Research on Public Policy|irpp.org
+Conference Board of Canada|conferenceboard.ca
+Public Policy Forum|ppforum.ca
+Wellesley Institute|wellesleyinstitute.com
+Maytree|maytree.com
+Future Skills Centre|fsc-ccf.ca
+Social Research and Demonstration Corporation|srdc.org
+Canadian Institute for Advanced Research|cifar.ca
+Cooperation Canada|cooperation.ca
+[New Zealand]
+New Zealand Institute of Economic Research|nzier.org.nz
+Motu Economic and Public Policy Research|motu.nz
+The Treasury|treasury.govt.nz
+Health Research Council of New Zealand|hrc.govt.nz
+Royal Society Te Apārangi|royalsociety.org.nz
+New Zealand Council for Educational Research|nzcer.org.nz
+Education Review Office|ero.govt.nz
+Te Pou|tepou.co.nz
+Centre for Social Impact|centreforsocialimpact.org.nz
+BERL|berl.co.nz
+The McGuinness Institute|mcguinnessinstitute.org
+Asia New Zealand Foundation|asianz.org.nz
+University of Auckland|auckland.ac.nz
+University of Otago|otago.ac.nz
+Victoria University of Wellington|wgtn.ac.nz
+[Thailand]
+Thailand Development Research Institute|tdri.or.th
+Health Intervention and Technology Assessment Program|hitap.net
+Health Systems Research Institute|hsri.or.th
+Thai Health Promotion Foundation|thaihealth.or.th
+International Health Policy Program|ihppthaigov.net
+National Research Council of Thailand|nrct.go.th
+National Science and Technology Development Agency|nstda.or.th
+Thailand Science Research and Innovation|tsri.or.th
+Chulalongkorn University|chula.ac.th
+Mahidol University|mahidol.ac.th
+Thammasat University|tu.ac.th
+Chiang Mai University|cmu.ac.th
+Asian Institute of Technology|ait.ac.th
+Mekong Institute|mekonginstitute.org
+Prince of Songkla University|psu.ac.th
+[Indonesia]
+The SMERU Research Institute|smeru.or.id
+Economic Research Institute for ASEAN and East Asia|eria.org
+National Research and Innovation Agency|brin.go.id
+Center for Indonesian Policy Studies|cips-indonesia.org
+Centre for Strategic and International Studies Indonesia|csis.or.id
+Article 33 Indonesia|article33.or.id
+SurveyMETER|surveymeter.org
+Universitas Brawijaya|ub.ac.id
+WRI Indonesia|wri-indonesia.org
+World Agroforestry Indonesia|cifor-icraf.org
+Universitas Indonesia|ui.ac.id
+Universitas Gadjah Mada|ugm.ac.id
+Universitas Airlangga|unair.ac.id
+IPB University|ipb.ac.id
+Bandung Institute of Technology|itb.ac.id
+[Europe]
+European Centre for Development Policy Management|ecdpm.org
+German Institute of Development and Sustainability|idos-research.de
+Stockholm Environment Institute|sei.org
+Stockholm International Peace Research Institute|sipri.org
+Chr. Michelsen Institute|cmi.no
+Norwegian Institute of International Affairs|nupi.no
+Danish Institute for International Studies|diis.dk
+Danish Refugee Council|drc.ngo
+European University Institute|eui.eu
+Barcelona Institute for Global Health|isglobal.org
+Institute of Tropical Medicine Antwerp|itg.be
+Swiss Tropical and Public Health Institute|swisstph.ch
+Amsterdam Institute for Global Health and Development|aighd.org
+French National Research Institute for Sustainable Development|ird.fr
+Agence Française de Développement|afd.fr
+[Bangladesh]
+Bangladesh Institute of Development Studies|bids.org.bd|Development economics, poverty, labour and public policy|https://bids.org.bd/public/
+BRAC Institute of Governance and Development|bigd.bracu.ac.bd|Governance, livelihoods, education and impact evaluation|https://bigd.bracu.ac.bd/all-publications/
+icddr,b|icddrb.org|Public health, nutrition, infectious diseases and health systems|https://www.icddrb.org/
+Centre for Policy Dialogue|cpd.org.bd|Economic policy, trade, climate and development|https://cpd.org.bd/publications/
+South Asian Network on Economic Modeling|sanemnet.org|Trade, labour, poverty and economic modelling|https://sanemnet.org/
+Policy Research Institute of Bangladesh|pri-bd.org|Macroeconomics, finance and tax policy|https://www.pri-bd.org/
+Research and Policy Integration for Development|rapidbd.org|Inclusive development, trade and social protection|https://rapidbd.org/
+Centre for Environmental and Geographic Information Services|web.cegisbd.com|Water, climate, GIS and environmental planning|https://web.cegisbd.com/Default
+Bangladesh Centre for Advanced Studies|bcas.net|Climate resilience, environment and sustainable development|https://bcas.net/
+International Centre for Climate Change and Development|icccad.net|Locally led climate adaptation and resilience|https://icccad.net/
+Bangladesh Agricultural Research Institute|bari.gov.bd|Crop production, crop protection and agricultural technology|https://bari.gov.bd/
+Bangladesh Rice Research Institute|brri.gov.bd|Rice varieties, agronomy and agricultural resilience|https://brri.gov.bd/
+Centre for Injury Prevention and Research, Bangladesh|ciprb.org|Injury prevention, drowning and public health|https://ciprb.org/
+Bangladesh Health Watch|bangladeshhealthwatch.org|Health systems, accountability and equity|https://bangladeshhealthwatch.org/
+Bangladesh Institute of International and Strategic Studies|biiss.org|Regional affairs, security and international cooperation|https://www.biiss.org/
