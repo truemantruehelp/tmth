@@ -134,6 +134,15 @@ require __DIR__ . '/../includes/program_staff_header.php';
 <?php if ($saved): ?><p class="notice" role="status">Doctor profile saved.</p><?php endif; ?>
 <details class="workflow-record"<?= $doctor && !$verified ? ' open' : '' ?>>
     <summary>Find or verify a BMDC registration number</summary>
+    <form method="get" action="https://www.google.com/search" target="_blank" rel="noopener noreferrer" class="filters">
+        <label>Search public profiles by doctor name
+            <input type="search" name="q" maxlength="150" required
+                   placeholder="Public professional name">
+        </label>
+        <input type="hidden" name="as_epq" value="BMDC">
+        <button type="submit">Search the web</button>
+    </form>
+    <p>This opens Google in a new tab and sends the name you enter. If several doctors have the same name, add the public hospital or clinic name to narrow the results.</p>
     <ol>
         <li>If you need the number, search by the doctor's full professional name on
             <a href="https://doctime.com.bd/doctors" target="_blank" rel="noopener noreferrer">DocTime</a>
