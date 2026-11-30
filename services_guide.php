@@ -13,30 +13,24 @@ unset($_SESSION['tmth_guide_sent']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim((string) filter_input(INPUT_POST, 'email'));
-    $config = tmthMailConfig();
     if (!hash_equals($_SESSION['tmth_guide_token'], (string) filter_input(INPUT_POST, 'token'))) {
         http_response_code(403);
         $error = 'Refresh this page and try again. পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।';
-    } elseif (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        http_response_code(422);
-        $error = 'Enter a valid email address. একটি সঠিক ইমেইল ঠিকানা দিন।';
-    } elseif (!$ready || empty($config['smtp_password']) || !is_readable(__DIR__ . '/vendor/autoload.php')) {
-        http_response_code(503);
-        $error = 'Email delivery is temporarily unavailable. ইমেইল সেবা সাময়িকভাবে বন্ধ আছে।';
-    } elseif (!claimServicesGuideRequest($email, $config['smtp_password'])) {
-        http_response_code(429);
-        $error = 'This inbox may already have received the guide, or today’s sending limit was reached. আগে ইনবক্স দেখুন অথবা আগামীকাল চেষ্টা করুন।';
-    } elseif (!sendTmthEmail($config, $email, 'Your TMTH services guide | TMTH সেবার তথ্য',
-        "Thank you for your interest in True Man True Help. Our programmes include GP consultations and skills development training. The requested services guide is attached.\n\n"
-        . "ট্রু ম্যান ট্রু হেল্পের সেবার তথ্য সংযুক্ত পিডিএফে পাবেন।\n\nhttps://tmth.online/programs.php",
-        servicesGuidePath())) {
-        http_response_code(503);
-        $error = 'The email could not be sent. ইমেইল পাঠানো যায়নি।';
     } else {
-        $_SESSION['tmth_guide_sent'] = true;
-        unset($_SESSION['tmth_guide_token']);
-        header('Location: services_guide.php', true, 303);
-        exit;
+        $status = emailServicesGuide($email);
+        if ($status === 'sent') {
+            $_SESSION['tmth_guide_sent'] = true;
+            unset($_SESSION['tmth_guide_token']);
+            header('Location: services_guide.php', true, 303);
+            exit;
+        }
+        [$code, $error] = [
+            'invalid' => [422, 'Enter a valid email address. একটি সঠিক ইমেইল ঠিকানা দিন।'],
+            'unavailable' => [503, 'Email delivery is temporarily unavailable. ইমেইল সেবা সাময়িকভাবে বন্ধ আছে।'],
+            'limited' => [429, 'This inbox may already have received the guide, or today’s sending limit was reached. আগে ইনবক্স দেখুন অথবা আগামীকাল চেষ্টা করুন।'],
+            'failed' => [503, 'The email could not be sent. ইমেইল পাঠানো যায়নি।'],
+        ][$status];
+        http_response_code($code);
     }
 }
 
