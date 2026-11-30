@@ -5,7 +5,7 @@ function servicesGuidePath(): string
     return dirname(__DIR__, 2) . '/tmth-services-guide.pdf';
 }
 
-function claimServicesGuideRequest(string $email, string $rateKey): bool
+function updateServicesGuideRate(callable $change): bool
 {
     $path = dirname(__DIR__, 2) . '/tmth-services-guide-rate.json';
     $previousMask = umask(0077);
@@ -14,7 +14,6 @@ function claimServicesGuideRequest(string $email, string $rateKey): bool
     if ($handle === false) {
         return false;
     }
-
     try {
         if (!flock($handle, LOCK_EX)) {
             return false;
@@ -24,15 +23,10 @@ function claimServicesGuideRequest(string $email, string $rateKey): bool
         if (!is_array($state)) {
             return false;
         }
-        $day = gmdate('Y-m-d');
-        if (($state['day'] ?? '') !== $day) {
-            $state = ['day' => $day, 'recipients' => []];
-        }
-        $recipient = hash_hmac('sha256', strtolower($email), $rateKey);
-        if (count($state['recipients']) >= 25 || in_array($recipient, $state['recipients'], true)) {
+        $state = $change($state);
+        if ($state === null) {
             return false;
         }
-        $state['recipients'][] = $recipient;
         $encoded = json_encode($state);
         rewind($handle);
         return ftruncate($handle, 0) && fwrite($handle, $encoded) === strlen($encoded) && fflush($handle);
@@ -53,7 +47,21 @@ function emailServicesGuide(string $email, bool $requirePdf = true): string
         !is_readable(dirname(__DIR__) . '/vendor/autoload.php')) {
         return 'unavailable';
     }
-    if (!claimServicesGuideRequest($email, $config['smtp_password'])) {
+    $day = gmdate('Y-m-d');
+    $recipient = hash_hmac('sha256', strtolower($email), $config['smtp_password']);
+    $claim = updateServicesGuideRate(static function (array $state) use ($day, $recipient): ?array {
+        if (($state['day'] ?? '') !== $day) {
+            $state = ['day' => $day, 'recipients' => [], 'attempts' => 0];
+        }
+        $state['attempts'] ??= count($state['recipients']);
+        if ($state['attempts'] >= 25 || in_array($recipient, $state['recipients'], true)) {
+            return null;
+        }
+        $state['recipients'][] = $recipient;
+        ++$state['attempts'];
+        return $state;
+    });
+    if (!$claim) {
         return 'limited';
     }
 
@@ -64,6 +72,15 @@ function emailServicesGuide(string $email, bool $requirePdf = true): string
     if ($pdf !== null) {
         $body .= "\n\nThe TMTH services guide PDF is attached. সেবার পিডিএফ গাইড সংযুক্ত আছে।";
     }
-    return sendTmthEmail($config, $email, 'Your TMTH services guide | TMTH সেবার তথ্য', $body, $pdf)
-        ? 'sent' : 'failed';
+    if (sendTmthEmail($config, $email, 'Your TMTH services guide | TMTH সেবার তথ্য', $body, $pdf)) {
+        return 'sent';
+    }
+    updateServicesGuideRate(static function (array $state) use ($day, $recipient): ?array {
+        if (($state['day'] ?? '') !== $day) {
+            return null;
+        }
+        $state['recipients'] = array_values(array_diff($state['recipients'], [$recipient]));
+        return $state;
+    });
+    return 'failed';
 }
