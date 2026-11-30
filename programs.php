@@ -95,6 +95,7 @@ include __DIR__ . '/includes/header.php';
 ?>
 <main class="container py-5" lang="bn">
     <h1>স্বাস্থ্যসেবা ও দক্ষতা উন্নয়ন</h1>
+    <p><a href="services_guide.php">TMTH সেবার তথ্য ইমেইলে নিন</a></p>
 
     <div class="row g-4 my-3">
         <section class="col-md-6" id="gp">
