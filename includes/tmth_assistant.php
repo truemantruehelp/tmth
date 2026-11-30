@@ -56,8 +56,9 @@ function tmthWebsiteOverview(bool $bangla): array
 function tmthPublicTopics(PDO $pdo): array
 {
     $topics = [
-        ['TMTH and contact', 'about mission tmth contact email phone address location office volunteer যোগাযোগ ফোন পরিচয় কার্যালয় ঠিকানা',
-            'True Man True Help is a community-led charity in Bangladesh supporting health, education, emergency relief and livelihoods. Its office is at 347/3 West Boundary Road, Narayanganj, Bangladesh. Email truemantruehelp@gmail.com.', 'index.php#footer-contact'],
+        ['TMTH and contact', 'about mission tmth contact email phone address location office volunteer যোগাযোগ ফোন পরিচয় কার্যালয় ঠিকানা অফিস কার্যালয়ের অফিসের দিকনির্দেশনা deobog kohinoor fatullah kalirbazar',
+            'True Man True Help is a community-led charity in Bangladesh supporting health, education, emergency relief and livelihoods. Its office is at Kohinoor Villa, 347/3 West Deobog, near Sher-e-Bangla School, first floor on the left, Kalirbazar Post Office, Fatullah, Narayanganj 1400, Bangladesh. Email truemantruehelp@gmail.com.', 'index.php#footer-contact',
+            'TMTH কার্যালয়: ৩৪৭/৩ পশ্চিম দেওভোগ, শেরেবাংলা স্কুলের কাছে, কোহিনূর ভিলা, প্রথম তলার বাম পাশে। ডাকঘর: কালীরবাজার, থানা: ফতুল্লা, নারায়ণগঞ্জ–১৪০০, বাংলাদেশ। ইমেইল: truemantruehelp@gmail.com।'],
         ['Our story and mission', 'history origin start started story winter orphan mission members team সংগঠন শীত এতিম শুরু লক্ষ্য কাজ সদস্য',
             'TMTH began on 1 January 2009 with a winter assistance project for orphaned children. Its work now includes healthcare, education, emergency relief and livelihoods. TMTH aims to help families in need and show donors how their support is used.', 'index.php#tmth-story-heading'],
         ['Donation and recipient information', 'donate donation donations recipient recipients receiver receivers receive receives beneficiary beneficiaries payment payments bikash bkash bank cash give অনুদান দান প্রাপক বিকাশ',
