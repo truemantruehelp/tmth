@@ -43,6 +43,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $answer['text'] = $lines ? "Your latest donation records\n" . implode("\n", $lines) : 'No donations are linked to your signed-in account.';
                     $answer['links'][] = ['label' => 'Open your donation history', 'url' => 'donation_history.php'];
                 }
+            } elseif (preg_match('/\b(?:current|ongoing|running|active|latest)\b.{0,45}\bprojects?\b|\bprojects?\b.{0,45}\b(?:current|ongoing|running|active|now|currently)\b|বর্তমান.{0,30}প্রকল্প|চলমান.{0,30}(?:প্রকল্প|কার্যক্রম)|এখন.{0,30}(?:প্রকল্প|কার্যক্রম)|কী কী প্রকল্প|কি কি প্রকল্প/iu', $question)) {
+                $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+                $projects = $bangla ? [
+                    'সারা বছর খাদ্য সহায়তা — অতিদরিদ্র পরিবার, বিধবা নারী ও এতিম শিশুদের জন্য।',
+                    'সারা বছর চিকিৎসা সহায়তা — প্রয়োজনীয় ওষুধ ও চিকিৎসকের ফি দিতে সহায়তা।',
+                    'জীবিকা উন্নয়ন — ছাগল পালন, ভ্যান, সেলাই মেশিন ও ছোট ব্যবসা শুরুর সহায়তা।',
+                    'দক্ষতা উন্নয়ন প্রশিক্ষণ — প্রশিক্ষণ পরিচালনা ও রক্ষণাবেক্ষণ, প্রশিক্ষকের সম্মানী এবং শিক্ষার্থীদের প্রশিক্ষণ ফিতে সহায়তা।',
+                    'মাদ্রাসার শিশুদের জন্য খাদ্য সহায়তা।',
+                    'শীতবস্ত্র বিতরণ এবং আকস্মিক সংকটে জরুরি সহায়তা।',
+                    'অসহায় পরিবারের ছোট ঘর নির্মাণে এবং ঋণের চাপে থাকা মানুষের জন্য সহায়তা।',
+                    'সদকার পশু জবাই, যাকাত ও ফিতরা প্রকল্প।',
+                ] : [
+                    'Year-round food assistance for families in extreme poverty, widows and orphaned children.',
+                    'Year-round medical assistance with medicines and doctor’s fees.',
+                    'Livelihood support through goat rearing, vans, sewing machines and help starting small businesses.',
+                    'Skills development training, including running costs, trainer fees and support with student training fees.',
+                    'Food assistance for children in madrasas.',
+                    'Winter clothing distribution and emergency aid when unexpected crises arise.',
+                    'Help with the cost of building small homes for families in need, and support for people facing debt hardship.',
+                    'Animal sacrifice for sadaqah, as well as zakat and fitra projects.',
+                ];
+                $answer['text'] = ($bangla ? "TMTH-এর চলমান ও মৌসুমি প্রকল্প\n\n" : "TMTH’s ongoing and seasonal projects\n\n")
+                    . '• ' . implode("\n• ", $projects);
+                $answer['links'][] = ['label' => $bangla ? 'ক্যাম্পেইন দেখুন' : 'Browse TMTH campaigns', 'url' => 'campaigns.php'];
+            } elseif (preg_match('/\b(?:mtb|mutual trust bank|bank account|bank transfer|bank donation|bank details)\b|\bdonat\w*\b.*\bbank\b|ব্যাংক|ব্যাঙ্ক|মিউচুয়াল ট্রাস্ট|মিউচুয়াল ট্রাস্ট|এমটিবি/iu', $question)) {
+                $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+                $answer['text'] = $bangla
+                    ? "TMTH অনুদানের ব্যাংক তথ্য\n\nব্যাংক: Mutual Trust Bank (MTB)\nব্যাংকের অফিস: MTB Corporate Center\nহিসাব নম্বর: 1311001135150\nহিসাবধারী: Mr Abdul Al Mamun\nসম্বোধন: Mr\nপ্রদত্ত নাম: Abdul Al\nপদবি: Mamun\nপছন্দের প্রথম নাম: Abdul"
+                    : "TMTH bank donation details\n\nBank: Mutual Trust Bank (MTB)\nBank office: MTB Corporate Center\nAccount number: 1311001135150\nAccount holder: Mr Abdul Al Mamun\nTitle: Mr\nGiven name: Abdul Al\nLast name: Mamun\nPreferred first name: Abdul";
+                if (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
+                    $answer['text'] .= $bangla ? "\n\nবিকাশ নম্বর: 8801859135478" : "\n\nbKash number: 8801859135478";
+                }
+                if (preg_match('/\bnagad\b|নগদ/iu', $question)) {
+                    $answer['text'] .= $bangla ? "\n\nনগদ নম্বর: 8801859135478" : "\n\nNagad number: 8801859135478";
+                }
+            } elseif (preg_match('/\bnagad\b|নগদ/iu', $question)) {
+                $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+                $answer['text'] = $bangla
+                    ? 'TMTH অনুদানের নগদ নম্বর: 8801859135478'
+                    : 'TMTH donation Nagad number: 8801859135478';
+                if (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
+                    $answer['text'] .= $bangla ? "\nবিকাশ নম্বর: 8801859135478" : "\nbKash number: 8801859135478";
+                }
+            } elseif (preg_match('/\b(?:bkash|bikash|b-kash)\b|বিকাশ/iu', $question)) {
+                $answer['text'] = preg_match('/[\x{0980}-\x{09FF}]/u', $question)
+                    ? 'TMTH অনুদানের বিকাশ নম্বর: 8801859135478'
+                    : 'TMTH donation bKash number: 8801859135478';
             } elseif (preg_match('/\bfounder\b|\bwho\b.{0,40}\b(?:founded|started|established)\b|প্রতিষ্ঠাতা|কে.{0,25}প্রতিষ্ঠা/iu', $question)) {
                 $answer['text'] = preg_match('/[\x{0980}-\x{09FF}]/u', $question)
                     ? 'True Man True Help (TMTH)-এর প্রতিষ্ঠাতা ইঞ্জি. আব্দুল আল মামুন।'
