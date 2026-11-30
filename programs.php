@@ -104,6 +104,7 @@ include __DIR__ . '/includes/header.php';
                 <p>চিকিৎসকের সঙ্গে প্রাথমিক পরামর্শের জন্য অ্যাপয়েন্টমেন্টের অনুরোধ পাঠান।</p>
                 <a class="btn btn-primary align-self-start mb-2" href="?program=gp#request">অ্যাপয়েন্টমেন্টের অনুরোধ করুন</a>
                 <a href="tel:+8801859135478">GP সেবা সম্পর্কে ফোন করুন</a>
+                <a href="verify_doctor_service.php">চিকিৎসকের সেবা অভিজ্ঞতার সনদ যাচাই করুন</a>
             </div>
         </section>
         <section class="col-md-6" id="training">
