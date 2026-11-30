@@ -1,0 +1,7 @@
+{
+    "require": {
+        "phpmailer/phpmailer": "^7.2",
+        "ext-openssl": "*",
+        "ext-fileinfo": "*"
+    }
+}
