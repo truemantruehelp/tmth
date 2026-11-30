@@ -1,6 +1,7 @@
 <?php
 require_once 'includes/config.php';
 require_once 'includes/tmth_assistant.php';
+require_once 'includes/tmth_chat_email.php';
 require_once 'includes/tmth_research_answers.php';
 require_once 'includes/tmth_manual_knowledge.php';
 
@@ -22,6 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (preg_match('/password|passcode|\botp\b|পাসওয়ার্ড|ওটিপি/iu', $question)) {
         $answer['text'] = 'Use TMTH sign-in for account access. Keep passwords and verification codes out of chat.';
         $answer['links'][] = ['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat'];
+    } elseif ($guideAnswer = tmthChatGuideAnswer($question)) {
+        $answer = $guideAnswer;
     } else {
         try {
             $history = preg_match('/(?:\bmy\b.*\b(?:donations?|payments?|giving|transactions?|receipts?)\b|donat(?:ion|e) history|payment history|my history|আমার.*(?:দান|অনুদান)|অনুদানের ইতিহাস)/iu', $question);
@@ -207,11 +210,13 @@ endif;
                     <?php endif; ?>
                     <a href="campaigns.php">অনুদান দিতে চাই</a>
                     <a href="programs.php">সহায়তা চাই</a>
+                    <button type="button" data-chat-question="TMTH সেবার তথ্য ইমেইলে পাঠান">সেবার তথ্য ইমেইলে নিন</button>
                     <a href="index.php#tmth-story-heading">আমাদের কাজ দেখুন</a>
                     <a href="index.php#footer-contact">যোগাযোগ করুন</a>
                     <button type="button" data-chat-question="আমার অনুদানের ইতিহাস">আমার অনুদানের ইতিহাস</button>
                 <?php else: ?>
                 <button type="button" data-chat-question="What are the website features?">Website features</button>
+                <button type="button" data-chat-question="Send me TMTH info">Email me TMTH info</button>
                 <?php if (is_readable(__DIR__ . '/includes/research_directory.txt')): ?>
                     <button type="button" data-chat-question="International research directory">Research and publications</button>
                 <?php endif; ?>

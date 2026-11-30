@@ -40,3 +40,30 @@ function claimServicesGuideRequest(string $email, string $rateKey): bool
         fclose($handle);
     }
 }
+
+function emailServicesGuide(string $email, bool $requirePdf = true): string
+{
+    if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return 'invalid';
+    }
+
+    $config = tmthMailConfig();
+    $pdf = is_readable(servicesGuidePath()) ? servicesGuidePath() : null;
+    if (($requirePdf && $pdf === null) || empty($config['smtp_password']) ||
+        !is_readable(dirname(__DIR__) . '/vendor/autoload.php')) {
+        return 'unavailable';
+    }
+    if (!claimServicesGuideRequest($email, $config['smtp_password'])) {
+        return 'limited';
+    }
+
+    $body = "True Man True Help (TMTH) offers GP consultations and skills development training.\n"
+        . "Apply for GP services: https://tmth.online/programs.php?program=gp#request\n"
+        . "Apply for training: https://tmth.online/programs.php?program=training#request\n\n"
+        . "ট্রু ম্যান ট্রু হেল্পের জিপি পরামর্শ ও দক্ষতা উন্নয়ন প্রশিক্ষণের জন্য উপরের লিংকে আবেদন করুন।";
+    if ($pdf !== null) {
+        $body .= "\n\nThe TMTH services guide PDF is attached. সেবার পিডিএফ গাইড সংযুক্ত আছে।";
+    }
+    return sendTmthEmail($config, $email, 'Your TMTH services guide | TMTH সেবার তথ্য', $body, $pdf)
+        ? 'sent' : 'failed';
+}
