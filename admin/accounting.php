@@ -225,6 +225,9 @@ function ledgerMoney($value): string
 }
 
 $query = http_build_query(['from' => $from, 'to' => $to]);
+$todayQuery = http_build_query(['from' => $today, 'to' => $today]);
+$isDailyClose = $from === $today && $to === $today;
+$todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $row['entry_date'] === $today));
 ?>
 <!doctype html>
 <html lang="en">
@@ -288,17 +291,26 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
 </form>
 </section>
 <?php if ($quickEmbed): ?>
-    <p><a href="accounting.php#drafts" target="_top">Open Accounting and review drafts</a></p>
+    <p><a href="accounting.php?<?= ledgerEscape($todayQuery) ?>#ledger-report" target="_top">Open daily close</a>
+        · <a href="accounting.php#drafts" target="_top">Review drafts</a></p>
 <?php else: ?>
 
+<h2 id="ledger-report"><?= $isDailyClose ? 'Daily close' : 'Ledger report' ?></h2>
+<?php if (!$isDailyClose): ?>
+    <p><a href="?<?= ledgerEscape($todayQuery) ?>#ledger-report">Open daily close</a></p>
+<?php else: ?>
+    <p>Bangladesh date <?= ledgerEscape($today) ?>.
+        <a href="#drafts"><?= $todayDraftCount ?> <?= $todayDraftCount === 1 ? 'draft' : 'drafts' ?> dated today awaiting review</a>.
+        Posted totals include reversals recorded today.</p>
+<?php endif; ?>
 <form method="get" class="filters">
     <label>From <input type="date" name="from" value="<?= ledgerEscape($from) ?>" required></label>
     <label>Through <input type="date" name="to" value="<?= ledgerEscape($to) ?>" required></label>
     <button>Filter</button>
     <a href="?<?= ledgerEscape($query) ?>&amp;export=csv">Export CSV</a>
 </form>
-<p><strong>Income</strong> BDT <?= ledgerMoney($overall['income']) ?> ·
-    <strong>Expenses</strong> BDT <?= ledgerMoney($overall['expenses']) ?> ·
+<p><strong>Posted income</strong> BDT <?= ledgerMoney($overall['income']) ?> ·
+    <strong>Posted expenses</strong> BDT <?= ledgerMoney($overall['expenses']) ?> ·
     <strong>Net movement</strong> BDT <?= ledgerMoney($overall['net']) ?></p>
 <details>
     <summary>Project breakdown</summary>
