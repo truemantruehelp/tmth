@@ -21,6 +21,11 @@ if (!$role) {
     exit('Accounting access is required.');
 }
 
+$quickEmbed = filter_input(INPUT_GET, 'chat') === '1';
+if ($quickEmbed) {
+    header('Content-Security-Policy: frame-ancestors \'self\'');
+    header('X-Frame-Options: SAMEORIGIN');
+}
 $isAdminAccount = $role === 'admin';
 $actor = (int) $_SESSION['user_id'];
 $_SESSION['accounting_token'] ??= bin2hex(random_bytes(32));
@@ -130,7 +135,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['accounting_notice'] = $action === 'quick_save'
                 ? count($entries) . ' drafts saved for administrator review.'
                 : 'Saved successfully.';
-            redirect($action === 'quick_save' ? 'accounting.php#drafts' : 'accounting.php');
+            redirect($quickEmbed ? 'accounting.php?chat=1#quick-entry'
+                : ($action === 'quick_save' ? 'accounting.php#drafts' : 'accounting.php'));
         }
     } catch (InvalidArgumentException $exception) {
         if ($pdo->inTransaction()) {
@@ -230,6 +236,7 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
+<?php if (!$quickEmbed): ?>
 <header class="masthead"><div class="wrap">
     <strong>True Man True Help</strong>
     <nav aria-label="Staff navigation">
@@ -237,8 +244,9 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
         <a href="../logout.php">Sign out</a>
     </nav>
 </div></header>
+<?php endif; ?>
 <main class="wrap" id="main-content" tabindex="-1">
-<h1>Accounting</h1>
+<?php if (!$quickEmbed): ?><h1>Accounting</h1><?php endif; ?>
 <?php if ($error): ?><p class="notice error" role="alert"><?= ledgerEscape($error) ?></p><?php endif; ?>
 <?php if ($notice): ?><p class="notice" role="status"><?= ledgerEscape($notice) ?></p><?php endif; ?>
 
@@ -258,7 +266,7 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
         <?php endforeach; ?>
     </ul>
 </details>
-<form method="post" action="#quick-entry" class="workflow-form">
+<form method="post" action="<?= $quickEmbed ? '?chat=1#quick-entry' : '#quick-entry' ?>" class="workflow-form">
     <input type="hidden" name="token" value="<?= $token ?>">
     <input type="hidden" name="quick_nonce" value="<?= ledgerEscape(filter_input(INPUT_POST, 'quick_nonce') ?: $nonce) ?>">
     <input type="hidden" name="quick_signature" value="<?= $quickSignature ?>">
@@ -279,6 +287,9 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
     <?php endif; ?>
 </form>
 </section>
+<?php if ($quickEmbed): ?>
+    <p><a href="accounting.php#drafts" target="_top">Open Accounting and review drafts</a></p>
+<?php else: ?>
 
 <form method="get" class="filters">
     <label>From <input type="date" name="from" value="<?= ledgerEscape($from) ?>" required></label>
@@ -419,6 +430,7 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
     <label>Completion date <input type="date" name="completed_on" max="<?= $today ?>" required></label>
     <button name="action" value="activity">Record activity</button>
 </form>
+<?php endif; ?>
 <?php endif; ?>
 </main>
 </body>
