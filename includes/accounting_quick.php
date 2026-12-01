@@ -1,5 +1,47 @@
 <?php
 
+function accountingQuickCategories(): array
+{
+    return [
+        'F' => 'Food',
+        'PM' => 'Patient medicine',
+        'Z' => 'Zakat',
+        'FT' => 'Fitra',
+        'G' => 'General',
+        'SD' => 'Skill development',
+        'OE' => 'Organizational expense',
+        'MD' => 'Madrasa',
+        'SM' => 'Sewing machine purchase',
+        'CD' => "Children's clothing",
+        'WD' => 'Winter clothing',
+        'VP' => 'Van purchase',
+    ];
+}
+
+function accountingQuickPurpose(string $purpose): string
+{
+    $categories = accountingQuickCategories();
+    $shortcut = strtoupper($purpose);
+    if (isset($categories[$shortcut])) {
+        return $categories[$shortcut];
+    }
+
+    $aliases = [
+        'medicine' => 'PM', 'madrasha' => 'MD', 'children dress' => 'CD',
+        "children's dress" => 'CD', 'winter dress' => 'WD',
+    ];
+    $normalized = strtolower($purpose);
+    if (isset($aliases[$normalized])) {
+        return $categories[$aliases[$normalized]];
+    }
+    foreach ($categories as $category) {
+        if (strtolower($category) === $normalized) {
+            return $category;
+        }
+    }
+    return $purpose;
+}
+
 function accountingQuickEntries(string $text, string $date): array
 {
     if (!workflowDate($date) || $date > accountingToday() || strlen($text) > 20000) {
@@ -19,6 +61,12 @@ function accountingQuickEntries(string $text, string $date): array
         }
         $fields = array_map('trim', explode(str_contains($line, '|') ? '|' : "\t", $line));
         [$type, $amount, $method, $purpose, $reference, $donorName] = array_pad($fields, 6, '');
+        if ($purpose === '') {
+            throw new InvalidArgumentException(
+                'Line ' . ($index + 1) . ': What was the purpose? Enter a category shortcut or a custom purpose.'
+            );
+        }
+        $purpose = accountingQuickPurpose($purpose);
         $kind = $types[strtolower($type)] ?? '';
         $payment = $methods[strtolower($method)] ?? '';
         $amount = strtr($amount, $digits);
