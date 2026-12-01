@@ -1,10 +1,14 @@
 <?php
 
-function workflowFields(array $fields): array
+function workflowFields(array $fields, ?array $input = null): array
 {
     $values = [];
     foreach ($fields as $key => [$label, $limit, $required]) {
-        $value = trim((string) filter_input(INPUT_POST, $key));
+        $raw = $input === null ? filter_input(INPUT_POST, $key) : ($input[$key] ?? '');
+        if (is_array($raw)) {
+            throw new InvalidArgumentException($label);
+        }
+        $value = trim((string) $raw);
         if (($required && $value === '') ||
             !preg_match('/\A[^\x00]{0,' . $limit . '}\z/us', $value)) {
             throw new InvalidArgumentException($label);
