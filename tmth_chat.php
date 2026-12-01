@@ -242,6 +242,11 @@ endif;
             <?php endif; ?>
         </header>
         <div class="tmth-chat-body">
+            <?php if (isLoggedIn() && !empty($_SESSION['password_authenticated']) && isAdmin()): ?>
+                <p class="tmth-chat-prompts"><a href="handover_post.php" target="_top" class="btn btn-outline-success">
+                    <?= $embedded ? 'হস্তান্তরের ছবি তুলুন' : 'Take a handover photo' ?>
+                </a></p>
+            <?php endif; ?>
             <?php if ($canEnterAccounts): ?>
                 <details id="staff-accounting" <?= filter_input(INPUT_GET, 'accounting') === '1' ? 'open' : '' ?>>
                     <summary><?= $embedded ? 'দৈনিক হিসাব লিখুন' : 'Quick accounting entry' ?></summary>
