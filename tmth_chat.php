@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : 'Quick accounting entry is available to TMTH accountants and administrators after sign-in.';
         $answer['links'][] = $canEnterAccounts
             ? ['label' => 'Open Quick accounting entry', 'url' => 'tmth_chat.php?accounting=1#staff-accounting']
-            : ['label' => 'Staff sign-in', 'url' => 'login.php?next=tmth-chat'];
+            : ['label' => 'Staff sign-in', 'url' => 'login.php?next=chat-accounting'];
     } elseif ($guideAnswer = tmthChatGuideAnswer($question)) {
         $answer = $guideAnswer;
     } else {
@@ -248,6 +248,12 @@ endif;
                     <iframe src="admin/accounting.php?chat=1" title="TMTH quick accounting entry"
                         loading="lazy" style="width:100%;height:34rem;border:0"></iframe>
                 </details>
+            <?php elseif (empty($_SESSION['password_authenticated'])): ?>
+                <p class="tmth-chat-prompts"><a href="login.php?next=chat-accounting" target="_top" class="btn btn-outline-success">
+                    <?= $embedded ? 'হিসাবের জন্য স্টাফ লগইন' : 'Staff sign-in for Accounting' ?>
+                </a></p>
+            <?php elseif (filter_input(INPUT_GET, 'accounting') === '1'): ?>
+                <p id="staff-accounting">Quick accounting entry requires an admin account or Accounting access granted by an admin.</p>
             <?php endif; ?>
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
                 <?php if ($embedded): ?>
