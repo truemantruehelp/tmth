@@ -27,6 +27,22 @@ if ($quickEmbed) {
     header('X-Frame-Options: SAMEORIGIN');
 }
 $isAdminAccount = $role === 'admin';
+$receiptTypes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png'];
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && filter_has_var(INPUT_GET, 'receipt')) {
+    $receiptId = filter_input(INPUT_GET, 'receipt', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $statement = $pdo->prepare('SELECT file_type, file_data FROM tmth_ledger_receipts WHERE ledger_id = ?');
+    $statement->execute([$receiptId ?: 0]);
+    $receipt = $statement->fetch(PDO::FETCH_ASSOC);
+    if (!$receipt || !isset($receiptTypes[$receipt['file_type']])) {
+        http_response_code(404);
+        exit('Receipt not found.');
+    }
+    header('Content-Type: ' . $receiptTypes[$receipt['file_type']]);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Disposition: attachment; filename="tmth-receipt-' . $receiptId . '.' . $receipt['file_type'] . '"');
+    echo $receipt['file_data'];
+    exit;
+}
 $actor = (int) $_SESSION['user_id'];
 $_SESSION['accounting_token'] ??= bin2hex(random_bytes(32));
 $token = $_SESSION['accounting_token'];
@@ -82,6 +98,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 accountingSaveDraft($pdo, $_POST, $actor, hash_hmac('sha256', $nonce, $token));
                 break;
+            case 'receipt':
+                $entryId = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                $file = $_FILES['receipt_file'] ?? [];
+                if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK ||
+                    $file['size'] < 1 || $file['size'] > 2 * 1024 * 1024 || !is_uploaded_file($file['tmp_name'])) {
+                    throw new InvalidArgumentException('Choose a JPEG, PNG or PDF receipt up to 2 MB.');
+                }
+                if (!class_exists('finfo')) {
+                    throw new InvalidArgumentException('Receipt uploads require PHP Fileinfo.');
+                }
+                $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+                $type = array_search($mime, $receiptTypes, true);
+                $data = file_get_contents($file['tmp_name'], false, null, 0, 2 * 1024 * 1024 + 1);
+                if ($type === false || $data === false || strlen($data) !== $file['size']) {
+                    throw new InvalidArgumentException('Choose a readable JPEG, PNG or PDF receipt.');
+                }
+                $statement = $pdo->prepare('SELECT created_by, posted_at FROM tmth_ledger WHERE id = ? FOR UPDATE');
+                $statement->execute([$entryId ?: 0]);
+                $draft = $statement->fetch(PDO::FETCH_ASSOC);
+                if (!$draft || $draft['posted_at'] !== null || (!$isAdminAccount && (int) $draft['created_by'] !== $actor)) {
+                    throw new InvalidArgumentException('Attach receipts to your own unposted drafts. Administrators can attach to any draft.');
+                }
+                $statement = $pdo->prepare(
+                    'INSERT INTO tmth_ledger_receipts (ledger_id, file_type, file_data, uploaded_by)
+                     VALUES (?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE file_type = VALUES(file_type), file_data = VALUES(file_data),
+                         uploaded_by = VALUES(uploaded_by), uploaded_at = CURRENT_TIMESTAMP'
+                );
+                $statement->bindValue(1, $entryId, PDO::PARAM_INT);
+                $statement->bindValue(2, $type);
+                $statement->bindValue(3, $data, PDO::PARAM_LOB);
+                $statement->bindValue(4, $actor, PDO::PARAM_INT);
+                $statement->execute();
+                break;
             case 'post':
             case 'reverse':
             case 'discard':
@@ -136,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? count($entries) . ' drafts saved for administrator review.'
                 : 'Saved successfully.';
             redirect($quickEmbed ? 'accounting.php?chat=1#quick-entry'
-                : ($action === 'quick_save' ? 'accounting.php#drafts' : 'accounting.php'));
+                : (in_array($action, ['quick_save', 'receipt'], true) ? 'accounting.php#drafts' : 'accounting.php'));
         }
     } catch (InvalidArgumentException $exception) {
         if ($pdo->inTransaction()) {
@@ -175,7 +225,8 @@ $totals->execute($parameters);
 $summary = $totals->fetchAll(PDO::FETCH_ASSOC);
 $overall = array_pop($summary) ?: ['income' => '0', 'expenses' => '0', 'net' => '0'];
 
-$detailSql = "SELECT * FROM ($events) entries WHERE event_date BETWEEN ? AND ? ORDER BY event_date DESC, id DESC, event";
+$detailSql = "SELECT entries.*, EXISTS (SELECT 1 FROM tmth_ledger_receipts r WHERE r.ledger_id = entries.id) AS has_receipt
+    FROM ($events) entries WHERE event_date BETWEEN ? AND ? ORDER BY event_date DESC, id DESC, event";
 if (filter_input(INPUT_GET, 'export') === 'csv') {
     $details = $pdo->prepare($detailSql);
     $details->execute($parameters);
@@ -203,7 +254,8 @@ $details = $pdo->prepare("$detailSql LIMIT 51 OFFSET $offset");
 $details->execute($parameters);
 $rows = $details->fetchAll(PDO::FETCH_ASSOC);
 $hasNext = count($rows) > 50;
-$drafts = $pdo->query('SELECT * FROM tmth_ledger WHERE posted_at IS NULL ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+$drafts = $pdo->query('SELECT l.*, EXISTS (SELECT 1 FROM tmth_ledger_receipts r WHERE r.ledger_id = l.id) AS has_receipt
+    FROM tmth_ledger l WHERE l.posted_at IS NULL ORDER BY l.id')->fetchAll(PDO::FETCH_ASSOC);
 $projects = $pdo->query('SELECT id, title FROM campaigns ORDER BY title')->fetchAll(PDO::FETCH_ASSOC);
 $accountants = $isAdminAccount
     ? $pdo->query('SELECT u.id, u.name FROM tmth_accountants a JOIN users u ON u.id = a.user_id ORDER BY u.name')->fetchAll(PDO::FETCH_ASSOC)
@@ -292,7 +344,7 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
 </section>
 <?php if ($quickEmbed): ?>
     <p><a href="accounting.php?<?= ledgerEscape($todayQuery) ?>#ledger-report" target="_top">Open daily close</a>
-        · <a href="accounting.php#drafts" target="_top">Review drafts</a></p>
+        · <a href="accounting.php#drafts" target="_top">Review drafts or attach receipts</a></p>
 <?php else: ?>
 
 <h2 id="ledger-report"><?= $isDailyClose ? 'Daily close' : 'Ledger report' ?></h2>
@@ -375,6 +427,19 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
         <p>Created by account <?= (int) $row['created_by'] ?> on <?= ledgerEscape($row['created_at']) ?>.
         <?php if ($row['donation_id']): ?> Website donation #<?= (int) $row['donation_id'] ?>.<?php endif; ?>
         <?php if ($row['donor_id']): ?> Donor account #<?= (int) $row['donor_id'] ?>.<?php endif; ?></p>
+        <?php if ($row['has_receipt']): ?>
+            <p><a href="?receipt=<?= (int) $row['id'] ?>">Download receipt</a></p>
+        <?php endif; ?>
+        <?php if ($isAdminAccount || (int) $row['created_by'] === $actor): ?>
+            <form method="post" enctype="multipart/form-data" class="status-form">
+                <input type="hidden" name="token" value="<?= $token ?>">
+                <input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
+                <label>Receipt (JPEG, PNG or PDF, up to 2 MB)
+                    <input type="file" name="receipt_file" accept="image/jpeg,image/png,application/pdf" required>
+                </label>
+                <button name="action" value="receipt"><?= $row['has_receipt'] ? 'Replace receipt' : 'Attach receipt' ?></button>
+            </form>
+        <?php endif; ?>
         <?php if ($isAdminAccount): ?>
             <form method="post" class="status-form">
                 <input type="hidden" name="token" value="<?= $token ?>">
@@ -398,6 +463,7 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
             <td>
                 <?= ledgerEscape($row['payment_method']) ?> · <?= ledgerEscape($row['reference']) ?><br>
                 <?= ledgerEscape($row['notes']) ?><br>
+                <?php if ($row['has_receipt']): ?><a href="?receipt=<?= (int) $row['id'] ?>">Download receipt</a><br><?php endif; ?>
                 <?php if ($row['donation_id']): ?>Website donation #<?= (int) $row['donation_id'] ?><br><?php endif; ?>
                 Created by #<?= (int) $row['created_by'] ?> on <?= ledgerEscape($row['created_at']) ?><br>
                 Posted by #<?= (int) $row['posted_by'] ?> on <?= ledgerEscape($row['posted_at']) ?><br>
