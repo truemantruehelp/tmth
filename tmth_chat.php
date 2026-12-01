@@ -5,11 +5,17 @@ require_once 'includes/tmth_chat_email.php';
 require_once 'includes/mobile_donation.php';
 require_once 'includes/tmth_research_answers.php';
 require_once 'includes/tmth_manual_knowledge.php';
+require_once 'includes/accounting.php';
 
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: same-origin');
 $_SESSION['tmth_chat_token'] ??= bin2hex(random_bytes(32));
 $token = $_SESSION['tmth_chat_token'];
+try {
+    $canEnterAccounts = accountingAccess($pdo) !== null;
+} catch (PDOException $exception) {
+    $canEnterAccounts = false;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
@@ -24,6 +30,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (preg_match('/password|passcode|\botp\b|পাসওয়ার্ড|ওটিপি/iu', $question)) {
         $answer['text'] = 'Use TMTH sign-in for account access. Keep passwords and verification codes out of chat.';
         $answer['links'][] = ['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat'];
+    } elseif (preg_match('/\\A(?:accounting|quick (?:daily )?entry|add accounting entry|হিসাব|হিসাব লিখুন|হিসাব এন্ট্রি)[.!?]?\\z/iu', $question)) {
+        $answer['text'] = $canEnterAccounts
+            ? 'Open Quick accounting entry to review and save transaction drafts.'
+            : 'Quick accounting entry is available to TMTH accountants and administrators after sign-in.';
+        $answer['links'][] = $canEnterAccounts
+            ? ['label' => 'Open Quick accounting entry', 'url' => 'tmth_chat.php?accounting=1#staff-accounting']
+            : ['label' => 'Staff sign-in', 'url' => 'login.php?next=tmth-chat'];
     } elseif ($guideAnswer = tmthChatGuideAnswer($question)) {
         $answer = $guideAnswer;
     } else {
@@ -229,6 +242,13 @@ endif;
             <?php endif; ?>
         </header>
         <div class="tmth-chat-body">
+            <?php if ($canEnterAccounts): ?>
+                <details id="staff-accounting" <?= filter_input(INPUT_GET, 'accounting') === '1' ? 'open' : '' ?>>
+                    <summary><?= $embedded ? 'দৈনিক হিসাব লিখুন' : 'Quick accounting entry' ?></summary>
+                    <iframe src="admin/accounting.php?chat=1" title="TMTH quick accounting entry"
+                        loading="lazy" style="width:100%;height:34rem;border:0"></iframe>
+                </details>
+            <?php endif; ?>
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
                 <?php if ($embedded): ?>
                     <button type="button" data-chat-question="ওয়েবসাইটের সুবিধা কী কী?">ওয়েবসাইটের সুবিধা</button>
