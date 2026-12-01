@@ -3,6 +3,17 @@
 require_once 'includes/config.php';
 require_once 'includes/performance.php';
 $page_title = "Gallery";
+try {
+    $handoverPosts = $pdo->query(
+        'SELECT id, title, caption FROM tmth_handover_posts
+         WHERE published_at IS NOT NULL ORDER BY published_at DESC, id DESC LIMIT 24'
+    )->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $exception) {
+    $handoverPosts = [];
+    if ($exception->getCode() !== '42S02') {
+        error_log('TMTH handover gallery lookup failed: ' . $exception->getCode());
+    }
+}
 
 include 'includes/header.php';
 ?>
@@ -25,6 +36,24 @@ include 'includes/header.php';
         </div>
     </div>
 </section>
+
+<?php if ($handoverPosts): ?>
+<section id="handover-posts" class="py-5">
+    <div class="container">
+        <h2>Recent handovers</h2>
+        <div class="row g-4">
+            <?php foreach ($handoverPosts as $post): ?>
+                <article class="col-md-6 col-lg-4" id="handover-<?= (int) $post['id'] ?>">
+                    <img class="img-fluid rounded w-100" loading="lazy" src="handover_post.php?photo=<?= (int) $post['id'] ?>"
+                         alt="<?= htmlspecialchars($post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+                    <h3 class="h5 mt-3"><?= htmlspecialchars($post['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></h3>
+                    <p><?= nl2br(htmlspecialchars($post['caption'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) ?></p>
+                </article>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</section>
+<?php endif; ?>
 
 <!-- Impact Gallery Section -->
 <section id="impact-gallery" class="py-5">
