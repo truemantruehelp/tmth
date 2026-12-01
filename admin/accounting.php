@@ -247,8 +247,17 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
 <p>Paste one transaction per line using the format below, or paste matching columns from a spreadsheet. Reference and donor name are optional.</p>
 <p><code>Type | Amount | Method | Purpose | Reference | Donor name</code><br>
 <code>অনুদান | ১০০০ | বিকাশ | চিকিৎসা সহায়তা</code><br>
-<code>expense | 750 | cash | Patient medicine</code></p>
+<code>expense | 750 | cash | PM</code></p>
 <p>Types are donation, income and expense. Payment methods are cash, bKash, bank, PayPal, Stripe and other.</p>
+<details>
+    <summary>Category shortcuts</summary>
+    <p>Use a shortcut in either case, or type a custom purpose.</p>
+    <ul>
+        <?php foreach (accountingQuickCategories() as $shortcut => $category): ?>
+            <li><code><?= ledgerEscape($shortcut) ?></code> <?= ledgerEscape($category) ?></li>
+        <?php endforeach; ?>
+    </ul>
+</details>
 <form method="post" action="#quick-entry" class="workflow-form">
     <input type="hidden" name="token" value="<?= $token ?>">
     <input type="hidden" name="quick_nonce" value="<?= ledgerEscape(filter_input(INPUT_POST, 'quick_nonce') ?: $nonce) ?>">
