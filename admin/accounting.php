@@ -2,6 +2,7 @@
 
 require_once '../includes/config.php';
 require_once '../includes/accounting.php';
+require_once '../includes/accounting_quick.php';
 
 header('Cache-Control: no-store, private');
 header('X-Robots-Tag: noindex, nofollow');
@@ -29,6 +30,10 @@ $error = '';
 $notice = $_SESSION['accounting_notice'] ?? '';
 unset($_SESSION['accounting_notice']);
 $today = accountingToday();
+$quickText = filter_input(INPUT_POST, 'quick_text') ?? '';
+$quickDate = filter_input(INPUT_POST, 'quick_date') ?? $today;
+$quickPreview = [];
+$quickSignature = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($token, (string) filter_input(INPUT_POST, 'token'))) {
@@ -37,8 +42,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     try {
         $action = filter_input(INPUT_POST, 'action');
-        $pdo->beginTransaction();
+        if ($action !== 'quick_preview') {
+            $pdo->beginTransaction();
+        }
         switch ($action) {
+            case 'quick_preview':
+            case 'quick_save':
+                $entries = accountingQuickEntries($quickText, $quickDate);
+                $quickNonce = (string) filter_input(INPUT_POST, 'quick_nonce');
+                if (!preg_match('/\A[a-f0-9]{32}\z/', $quickNonce)) {
+                    throw new InvalidArgumentException('Refresh the page and try again.');
+                }
+                $signature = hash_hmac('sha256', $quickNonce . "\n" . $quickDate . "\n" . $quickText, $token);
+                if ($action === 'quick_preview') {
+                    $quickPreview = $entries;
+                    $quickSignature = $signature;
+                    break;
+                }
+                if (!hash_equals($signature, (string) filter_input(INPUT_POST, 'quick_signature'))) {
+                    throw new InvalidArgumentException('Review the updated entries before saving.');
+                }
+                foreach ($entries as $index => $entry) {
+                    try {
+                        accountingSaveDraft($pdo, $entry, $actor, hash_hmac('sha256', $signature . ':' . $index, $token), true);
+                    } catch (InvalidArgumentException $exception) {
+                        throw new InvalidArgumentException('Entry ' . ($index + 1) . ': ' . $exception->getMessage());
+                    }
+                }
+                break;
             case 'draft':
                 $nonce = (string) filter_input(INPUT_POST, 'nonce');
                 if (!preg_match('/\A[a-f0-9]{32}\z/', $nonce)) {
@@ -94,11 +125,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             default:
                 throw new InvalidArgumentException('Unknown accounting action.');
         }
-        $pdo->commit();
-        $_SESSION['accounting_notice'] = 'Saved successfully.';
-        redirect('accounting.php');
+        if ($action !== 'quick_preview') {
+            $pdo->commit();
+            $_SESSION['accounting_notice'] = $action === 'quick_save'
+                ? count($entries) . ' drafts saved for administrator review.'
+                : 'Saved successfully.';
+            redirect($action === 'quick_save' ? 'accounting.php#drafts' : 'accounting.php');
+        }
     } catch (InvalidArgumentException $exception) {
-        $pdo->rollBack();
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         $error = $exception->getMessage() ?: 'Check the required fields and try again.';
     } catch (PDOException $exception) {
         if ($pdo->inTransaction()) {
@@ -205,6 +242,44 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
 <?php if ($error): ?><p class="notice error" role="alert"><?= ledgerEscape($error) ?></p><?php endif; ?>
 <?php if ($notice): ?><p class="notice" role="status"><?= ledgerEscape($notice) ?></p><?php endif; ?>
 
+<section aria-labelledby="quick-entry">
+<h2 id="quick-entry">Quick daily entry</h2>
+<p>Paste one transaction per line using the format below, or paste matching columns from a spreadsheet. Reference and donor name are optional.</p>
+<p><code>Type | Amount | Method | Purpose | Reference | Donor name</code><br>
+<code>অনুদান | ১০০০ | বিকাশ | চিকিৎসা সহায়তা</code><br>
+<code>expense | 750 | cash | PM</code></p>
+<p>Types are donation, income and expense. Payment methods are cash, bKash, bank, PayPal, Stripe and other.</p>
+<details>
+    <summary>Category shortcuts</summary>
+    <p>Use a shortcut in either case, or type a custom purpose.</p>
+    <ul>
+        <?php foreach (accountingQuickCategories() as $shortcut => $category): ?>
+            <li><code><?= ledgerEscape($shortcut) ?></code> <?= ledgerEscape($category) ?></li>
+        <?php endforeach; ?>
+    </ul>
+</details>
+<form method="post" action="#quick-entry" class="workflow-form">
+    <input type="hidden" name="token" value="<?= $token ?>">
+    <input type="hidden" name="quick_nonce" value="<?= ledgerEscape(filter_input(INPUT_POST, 'quick_nonce') ?: $nonce) ?>">
+    <input type="hidden" name="quick_signature" value="<?= $quickSignature ?>">
+    <label>Transaction date <input type="date" name="quick_date" value="<?= ledgerEscape($quickDate) ?>" max="<?= $today ?>" required></label>
+    <label>Transactions <textarea name="quick_text" rows="5" maxlength="20000" required><?= ledgerEscape($quickText) ?></textarea></label>
+    <div><button name="action" value="quick_preview">Review entries</button></div>
+    <?php if ($quickPreview): ?>
+        <div class="table-scroll"><table>
+            <thead><tr><th>Type</th><th>Amount (BDT)</th><th>Method</th><th>Purpose</th><th>Reference</th><th>Donor</th></tr></thead>
+            <tbody><?php foreach ($quickPreview as $entry): ?>
+                <tr><td><?= ledgerEscape(ucfirst($entry['kind'])) ?></td><td><?= ledgerMoney($entry['amount']) ?></td>
+                    <td><?= ledgerEscape($entry['method']) ?></td><td><?= ledgerEscape($entry['category']) ?></td>
+                    <td><?= ledgerEscape($entry['reference'] ?: 'Auto-generated internal reference') ?></td>
+                    <td><?= ledgerEscape($entry['notes']) ?></td></tr>
+            <?php endforeach; ?></tbody>
+        </table></div>
+        <button name="action" value="quick_save">Save <?= count($quickPreview) ?> drafts</button>
+    <?php endif; ?>
+</form>
+</section>
+
 <form method="get" class="filters">
     <label>From <input type="date" name="from" value="<?= ledgerEscape($from) ?>" required></label>
     <label>Through <input type="date" name="to" value="<?= ledgerEscape($to) ?>" required></label>
@@ -228,7 +303,7 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
     </table></div>
 </details>
 
-<h2>New draft</h2>
+<h2>New draft or website donation reconciliation</h2>
 <p>For a website donation, enter its record ID and the date payment was received. The source record supplies the amount, method, and project. Use the receipt reference when the source has no transaction ID. When a donor has duplicate accounts, use the same verified donor account ID for each receipt.</p>
 <form method="post" class="filters">
     <input type="hidden" name="token" value="<?= $token ?>">
@@ -268,7 +343,7 @@ $query = http_build_query(['from' => $from, 'to' => $to]);
     </table></div>
 </details>
 
-<h2>Drafts awaiting administrator review</h2>
+<h2 id="drafts">Drafts awaiting administrator review</h2>
 <?php if (!$drafts): ?><p>No entries are awaiting review.</p><?php endif; ?>
 <?php foreach ($drafts as $row): ?>
     <article class="workflow-record">

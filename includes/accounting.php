@@ -64,7 +64,7 @@ function accountingOptionalId(array $input, string $key): ?int
     return $id;
 }
 
-function accountingSaveDraft(PDO $pdo, array $input, int $actor, string $submissionKey): void
+function accountingSaveDraft(PDO $pdo, array $input, int $actor, string $submissionKey, bool $quick = false): void
 {
     $entry = workflowFields([
         'entry_date' => ['Enter a transaction date.', 10, true, 'date'],
@@ -74,7 +74,7 @@ function accountingSaveDraft(PDO $pdo, array $input, int $actor, string $submiss
         'method' => ['', 24, false, 'text'],
         'reference' => ['Enter a receipt reference of up to 255 characters.', 255, false, 'text'],
         'notes' => ['', 2000, false, 'textarea'],
-    ]);
+    ], $input);
     $methods = ['bank_transfer', 'cash', 'bikash', 'paypal', 'stripe', 'other'];
     $source = accountingOptionalId($input, 'donation_id');
     $campaign = accountingOptionalId($input, 'campaign_id');
@@ -103,6 +103,10 @@ function accountingSaveDraft(PDO $pdo, array $input, int $actor, string $submiss
         $entry['reference'] = trim($record['transaction_id'] ?? '') ?: $entry['reference'];
     }
 
+    $internalReference = $quick && $entry['reference'] === null;
+    if ($internalReference) {
+        $entry['reference'] = 'Internal TMTH-' . strtoupper(substr($submissionKey, 0, 24));
+    }
     if ($entry['reference'] === null) {
         throw new InvalidArgumentException('Enter the payment receipt or transaction reference.');
     }
@@ -123,13 +127,17 @@ function accountingSaveDraft(PDO $pdo, array $input, int $actor, string $submiss
 
     $receiptKey = null;
     if ($entry['kind'] === 'donation') {
-        $statement = $pdo->prepare('SELECT id FROM users WHERE id = ?');
-        $statement->execute([$donor ?: 0]);
-        if (!$statement->fetchColumn()) {
-            throw new InvalidArgumentException('Use the existing donor account ID to identify this donor.');
+        if (!$quick || $donor) {
+            $statement = $pdo->prepare('SELECT id FROM users WHERE id = ?');
+            $statement->execute([$donor ?: 0]);
+            if (!$statement->fetchColumn()) {
+                throw new InvalidArgumentException('Use the existing donor account ID to identify this donor.');
+            }
         }
-        $receiptKey = hash('sha256', $entry['method'] . ':' . strtolower(trim($entry['reference'])));
-        if (!$source) {
+        if (!$internalReference) {
+            $receiptKey = hash('sha256', $entry['method'] . ':' . strtolower(trim($entry['reference'])));
+        }
+        if (!$source && !$internalReference) {
             $statement = $pdo->prepare(
                 'SELECT id FROM donations WHERE payment_method = ? AND LOWER(TRIM(transaction_id)) = LOWER(?) LIMIT 1'
             );
