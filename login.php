@@ -3,7 +3,7 @@
 require_once 'includes/config.php';
 require_once 'includes/accounting.php';
 $next = filter_input(INPUT_GET, 'next');
-$staffDestination = ['programs' => 'admin/program_requests.php', 'accounting' => 'admin/accounting.php', 'tmth-chat' => 'tmth_chat.php', 'donations' => 'donation_history.php'][$next ?? ''] ?? null;
+$staffDestination = ['programs' => 'admin/program_requests.php', 'accounting' => 'admin/accounting.php', 'tmth-chat' => 'tmth_chat.php', 'chat-accounting' => 'tmth_chat.php?accounting=1#staff-accounting', 'donations' => 'donation_history.php'][$next ?? ''] ?? null;
 
 function tmthLoginDestination(PDO $pdo, ?string $staffDestination): string
 {
