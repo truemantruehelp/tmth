@@ -22,6 +22,13 @@
                     <div class="footer-social">
                         <h6 class="text-white mb-3">Follow Our Journey</h6>
                         <div class="social-links">
+                            <?php require_once __DIR__ . '/messenger_link.php'; ?>
+                            <?php if ($tmthMessengerLink = tmthMessengerPageLink()): ?>
+                                <a href="<?= htmlspecialchars($tmthMessengerLink, ENT_QUOTES, 'UTF-8') ?>" class="social-link"
+                                   title="Message TMTH on Messenger" aria-label="Message TMTH on Messenger" target="_blank" rel="noopener noreferrer">
+                                    <i class="fab fa-facebook-messenger" aria-hidden="true"></i>
+                                </a>
+                            <?php endif; ?>
                             <a href="#" class="social-link" title="Facebook">
                                 <i class="fab fa-facebook-f"></i>
                             </a>
