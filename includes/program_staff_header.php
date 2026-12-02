@@ -20,6 +20,7 @@
             <?php if ($isProgrammeAdmin): ?>
                 <a href="program_staff.php">Staff access</a>
                 <a href="gp_doctors.php">Doctor directory</a>
+                <a href="discord_notifications.php">Discord announcements</a>
                 <a href="index.php">Admin dashboard</a>
             <?php endif; ?>
             <a href="../logout.php">Sign out</a>
