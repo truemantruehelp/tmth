@@ -8,7 +8,7 @@ $impact = [];
 try {
     $events = accountingEvents();
     $statement = $pdo->prepare(
-        "SELECT COALESCE(SUM(CASE WHEN kind = 'donation' THEN movement END), 0) AS received,
+        "SELECT COALESCE(SUM(CASE WHEN kind = 'donation' AND event = 'Posting' THEN movement END), 0) AS received,
                 COALESCE(SUM(CASE WHEN kind = 'expense' THEN movement END), 0) AS expenses
          FROM ($events) AS ledger_events
          WHERE event_date = ? AND kind IN ('donation', 'expense')"
@@ -110,7 +110,7 @@ include 'includes/header.php';
                     </div>
                 <?php endforeach; ?>
             </dl>
-            <p class="home-impact-note">Daily amounts reflect verified donations and posted expenses, including any reversals recorded today.</p>
+            <p class="home-impact-note">Donations show the amount received today. Expenses reflect posted entries and any expense reversals recorded today.</p>
         </div>
     </section>
 
