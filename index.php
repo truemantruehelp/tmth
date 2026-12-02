@@ -13,6 +13,7 @@ try {
 $hasDonations = isset($impact['received']);
 $metrics = [
     'Donations received' => $hasDonations ? 'BDT ' . number_format((float) $impact['received'], 2) : 'Coming soon',
+    'Expenses recorded' => isset($impact['expenses']) ? 'BDT ' . number_format((float) $impact['expenses'], 2) : 'Coming soon',
     'Unique donors' => $hasDonations ? number_format((int) $impact['donors']) : 'Coming soon',
     'Completed activities' => !empty($impact['activities']) ? number_format((int) $impact['activities']) : 'Coming soon',
 ];
