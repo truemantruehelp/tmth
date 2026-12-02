@@ -242,6 +242,9 @@ endif;
             <?php endif; ?>
         </header>
         <div class="tmth-chat-body">
+            <p class="tmth-chat-prompts"><a href="quick_donation.php" target="_top" class="btn btn-success">
+                <?= $embedded ? 'অনুদান দিন' : 'Make a donation' ?>
+            </a></p>
             <?php if (isLoggedIn() && !empty($_SESSION['password_authenticated']) && isAdmin()): ?>
                 <p class="tmth-chat-prompts"><a href="handover_post.php" target="_top" class="btn btn-outline-success">
                     <?= $embedded ? 'হস্তান্তরের ছবি তুলুন' : 'Take a handover photo' ?>
@@ -266,7 +269,6 @@ endif;
                     <?php if (is_readable(__DIR__ . '/includes/research_directory.txt')): ?>
                         <button type="button" data-chat-question="গবেষণা ডিরেক্টরি">গবেষণা ও প্রকাশনা</button>
                     <?php endif; ?>
-                    <a href="campaigns.php">অনুদান দিতে চাই</a>
                     <a href="programs.php">সহায়তা চাই</a>
                     <button type="button" data-chat-question="TMTH সেবার তথ্য ইমেইলে পাঠান">সেবার তথ্য ইমেইলে নিন</button>
                     <a href="index.php#tmth-story-heading">আমাদের কাজ দেখুন</a>

@@ -1,6 +1,11 @@
 <?php
 // donate.php - Enhanced with Guest Donation System (Single Field)
 require_once 'includes/config.php';
+$_SESSION['tmth_donate_token'] ??= bin2hex(random_bytes(32));
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['tmth_donate_token'], (string) filter_input(INPUT_POST, 'token'))) {
+    http_response_code(403);
+    exit('Refresh the donation form before submitting.');
+}
 
 $campaign_id = $_GET['campaign'] ?? 0;
 $amount = $_GET['amount'] ?? 0;
@@ -94,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         } else {
             // Guest donation - create or get user account
             error_log("Donation: Processing guest donation");
-            error_log("Donation: Name: $donor_name, Email/Phone: $email_or_phone");
+            
             
             $user_id = handleGuestDonorSingleField($donor_name, $email_or_phone);
             
@@ -114,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         
         if ($user_id && empty($error)) {
             // Set status based on payment method
-            $status = ($payment_method == 'bikash') ? 'pending' : 'completed';
+            $status = 'pending';
             
             // Create donation record
             $donation_id = createDonation(
@@ -135,10 +140,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 if ($payment_method == 'bikash') {
                     $success = "Thank you for your donation of ৳" . number_format($amount, 0) . "! Your Bikash payment is pending verification. We'll update the status once we confirm your transaction.";
                 } else {
-                    $success = "Thank you for your donation of ৳" . number_format($amount, 0) . "! Your contribution has been recorded successfully.";
+                    $success = "Thank you for your donation of ৳" . number_format($amount, 0) . "! Your contribution was submitted for verification.";
                 }
                 
                 // Update session with success for redirect
+                unset($_SESSION['tmth_donate_token']);
                 $_SESSION['donation_success'] = true;
                 $_SESSION['donation_amount'] = $amount;
                 $_SESSION['campaign_title'] = $campaign['title'];
@@ -198,7 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                 <i class="fas fa-<?php echo ($_SESSION['payment_method'] == 'bikash') ? 'clock' : 'check-circle'; ?> fa-2x me-3"></i>
                                 <div>
                                     <h4 class="mb-1">
-                                        <?php echo ($_SESSION['payment_method'] == 'bikash') ? 'Donation Pending Verification' : 'Donation Successful!'; ?>
+                                        Donation Pending Verification
                                     </h4>
                                     <p class="mb-0"><?php echo $success; ?></p>
                                 </div>
@@ -313,6 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <?php else: ?>
                     <!-- Donation Form -->
                     <form method="POST" action="">
+                        <input type="hidden" name="token" value="<?= htmlspecialchars($_SESSION['tmth_donate_token'], ENT_QUOTES) ?>">
                         <div class="donation-form-card card border-0 shadow-sm">
                             <div class="card-header bg-primary text-white py-4">
                                 <h4 class="card-title mb-0">

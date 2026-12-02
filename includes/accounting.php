@@ -42,6 +42,8 @@ function accountingImpact(PDO $pdo): array
         "SELECT
             (SELECT SUM(CASE WHEN reversal_at IS NULL THEN amount ELSE 0 END) FROM tmth_ledger
              WHERE kind = 'donation' AND posted_at IS NOT NULL) AS received,
+            (SELECT COALESCE(SUM(amount), 0) FROM tmth_ledger
+             WHERE kind = 'expense' AND posted_at IS NOT NULL AND reversal_at IS NULL) AS expenses,
             (SELECT MIN(entry_date) FROM tmth_ledger
              WHERE kind = 'donation' AND posted_at IS NOT NULL) AS donation_start,
             (SELECT MIN(completed_on) FROM tmth_completed_activities) AS activity_start,
@@ -210,6 +212,24 @@ function accountingUpdate(PDO $pdo, string $action, int $id, int $actor, string 
         'UPDATE tmth_ledger SET reversal_by = ?, reversal_at = CURRENT_TIMESTAMP,
          reversal_date = ?, reversal_reason = ? WHERE id = ?'
     )->execute([$actor, accountingToday(), $reason, $id]);
+}
+
+function accountingConfirmWebsiteDonation(PDO $pdo, array $donation, int $actor): void
+{
+    $statement = $pdo->prepare(
+        'SELECT c.name FROM campaigns p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?'
+    );
+    $statement->execute([$donation['campaign_id']]);
+    $category = trim((string) $statement->fetchColumn());
+    $id = (int) $donation['id'];
+    $key = hash('sha256', 'website-donation:' . $id);
+    accountingSaveDraft($pdo, [
+        'entry_date' => accountingToday(),
+        'kind' => 'donation',
+        'category' => preg_match('/\A.{1,80}\z/us', $category) && strlen($category) <= 80 ? $category : 'General donation',
+        'donation_id' => (string) $id,
+    ], $actor, $key, true);
+    accountingUpdate($pdo, 'post', (int) $pdo->lastInsertId(), $actor, '');
 }
 
 function requireUnreconciledDonation(PDO $pdo, int $id): void

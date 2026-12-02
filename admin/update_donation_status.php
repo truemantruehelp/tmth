@@ -2,12 +2,17 @@
 // admin/update_donation_status.php
 require_once '../includes/config.php';
 require_once '../includes/accounting.php';
-if (!isLoggedIn() || !isAdmin()) {
+if (!isLoggedIn() || !isAdmin() || empty($_SESSION['password_authenticated'])) {
     header("Location: ../login.php");
     exit();
 }
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    if (!isset($_SESSION['tmth_donations_token']) ||
+        !hash_equals($_SESSION['tmth_donations_token'], (string) filter_input(INPUT_POST, 'token'))) {
+        http_response_code(403);
+        exit('Refresh the donations page and try again.');
+    }
     $donation_id = $_POST['donation_id'] ?? 0;
     $new_status = $_POST['status'] ?? '';
     
@@ -23,6 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             
             if ($donation) {
                 requireUnreconciledDonation($pdo, (int) $donation_id);
+                if ($new_status === 'completed') {
+                    accountingConfirmWebsiteDonation($pdo, $donation, (int) $_SESSION['user_id']);
+                    $pdo->commit();
+                    $_SESSION['success_message'] = 'Donation confirmed and posted to Accounting.';
+                    header('Location: donations.php', true, 303);
+                    exit;
+                }
                 // Update donation status
                 $update_stmt = $pdo->prepare("UPDATE donations SET status = ? WHERE id = ?");
                 $update_stmt->execute([$new_status, $donation_id]);
@@ -45,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $_SESSION['error_message'] = "Donation not found!";
             }
             
-        } catch(PDOException | DomainException $e) {
+        } catch(PDOException | DomainException | InvalidArgumentException $e) {
             $pdo->rollBack();
             $_SESSION['error_message'] = "Error updating donation: " . $e->getMessage();
         }

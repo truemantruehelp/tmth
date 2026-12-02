@@ -2,10 +2,15 @@
 // admin/donations.php
 require_once '../includes/config.php';
 require_once '../includes/accounting.php';
-if (!isLoggedIn() || !isAdmin()) redirect('../login.php');
+if (!isLoggedIn() || !isAdmin() || empty($_SESSION['password_authenticated'])) redirect('../login.php');
+$_SESSION['tmth_donations_token'] ??= bin2hex(random_bytes(32));
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['tmth_donations_token'], (string) filter_input(INPUT_POST, 'token'))) {
+    http_response_code(403);
+    exit('Refresh the donations page and try again.');
+}
 
 $page_title = "Manage Donations";
-include 'header.php';
+
 
 // Handle status updates
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_status'])) {
@@ -27,6 +32,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_status'])) {
         
         if ($donation) {
             requireUnreconciledDonation($pdo, (int) $donation_id);
+            if ($new_status === 'completed') {
+                accountingConfirmWebsiteDonation($pdo, $donation, (int) $_SESSION['user_id']);
+                $pdo->commit();
+                $_SESSION['success_message'] = 'Donation confirmed and posted to Accounting.';
+                redirect('donations.php');
+                exit;
+            }
             $old_status = $donation['status'];
             $amount = $donation['amount'];
             $campaign_id = $donation['campaign_id'];
@@ -54,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_status'])) {
             $pdo->rollBack();
             $error = "Donation not found!";
         }
-    } catch(PDOException | DomainException $e) {
+    } catch(PDOException | DomainException | InvalidArgumentException $e) {
         $pdo->rollBack();
         $error = "Failed to update donation status: " . $e->getMessage();
     }
@@ -131,7 +143,8 @@ $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) 
 
 try {
     $stmt = $pdo->prepare("
-        SELECT d.*, c.title as campaign_title, u.name as user_name
+        SELECT d.*, c.title as campaign_title, u.name as user_name,
+               EXISTS (SELECT 1 FROM tmth_ledger l WHERE l.donation_id = d.id) AS linked_to_ledger
         FROM donations d 
         LEFT JOIN campaigns c ON d.campaign_id = c.id 
         LEFT JOIN users u ON d.donor_id = u.id 
@@ -150,6 +163,9 @@ $total_donations = $pdo->query("SELECT COUNT(*) as count FROM donations")->fetch
 $total_amount = $pdo->query("SELECT SUM(amount) as total FROM donations WHERE status = 'completed'")->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
 $pending_bikash = $pdo->query("SELECT COUNT(*) as count FROM donations WHERE status = 'pending' AND payment_method = 'bikash'")->fetch(PDO::FETCH_ASSOC)['count'];
 $completed_donations = $pdo->query("SELECT COUNT(*) as count FROM donations WHERE status = 'completed'")->fetch(PDO::FETCH_ASSOC)['count'];
+$success = $success ?? ($_SESSION['success_message'] ?? null);
+unset($_SESSION['success_message']);
+include 'header.php';
 ?>
 
 <!-- Stats Cards with Gradient Backgrounds -->
@@ -262,7 +278,7 @@ $completed_donations = $pdo->query("SELECT COUNT(*) as count FROM donations WHER
     <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0" role="alert">
         <div class="d-flex align-items-center">
             <i class="fas fa-exclamation-circle me-2"></i>
-            <div><?php echo $error; ?></div>
+            <div><?= programEscape($error) ?></div>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
@@ -416,7 +432,10 @@ $completed_donations = $pdo->query("SELECT COUNT(*) as count FROM donations WHER
                                         <button type="button" class="btn btn-outline-danger" onclick="updateStatus(<?php echo $donation['id']; ?>, 'failed')">
                                             <i class="fas fa-times"></i>
                                         </button>
-                                    <?php elseif($donation['status'] == 'completed'): ?>
+                                    <?php elseif($donation['status'] == 'completed' && !$donation['linked_to_ledger']): ?>
+                                        <button type="button" class="btn btn-outline-success" onclick="updateStatus(<?= (int) $donation['id'] ?>, 'completed')">
+                                            Verify and post to Accounting
+                                        </button>
                                         <button type="button" class="btn btn-outline-warning" onclick="updateStatus(<?php echo $donation['id']; ?>, 'refunded')">
                                             <i class="fas fa-undo"></i>
                                         </button>
@@ -477,6 +496,7 @@ $completed_donations = $pdo->query("SELECT COUNT(*) as count FROM donations WHER
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <form method="POST" id="deleteForm">
+                    <input type="hidden" name="token" value="<?= programEscape($_SESSION['tmth_donations_token']) ?>">
                     <input type="hidden" name="delete_donation" value="1">
                     <input type="hidden" name="donation_id" id="deleteDonationId">
                     <button type="submit" class="btn btn-danger">Delete Donation</button>
@@ -579,6 +599,11 @@ function updateStatus(donationId, status) {
         statusInput.name = 'status';
         statusInput.value = status;
         
+        const token = document.createElement('input');
+        token.type = 'hidden';
+        token.name = 'token';
+        token.value = <?= json_encode($_SESSION['tmth_donations_token']) ?>;
+        form.appendChild(token);
         form.appendChild(updateStatusInput);
         form.appendChild(donationIdInput);
         form.appendChild(statusInput);

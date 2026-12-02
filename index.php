@@ -3,18 +3,33 @@ require_once 'includes/config.php';
 require_once 'includes/accounting.php';
 
 $page_title = 'Home';
+$impactDate = accountingToday();
+$impact = [];
 try {
-    $impact = accountingImpact($pdo);
+    $events = accountingEvents();
+    $statement = $pdo->prepare(
+        "SELECT COALESCE(SUM(CASE WHEN kind = 'donation' THEN movement END), 0) AS received,
+                COALESCE(SUM(CASE WHEN kind = 'expense' THEN movement END), 0) AS expenses
+         FROM ($events) AS ledger_events
+         WHERE event_date = ? AND kind IN ('donation', 'expense')"
+    );
+    $statement->execute([$impactDate]);
+    $impact = $statement->fetch(PDO::FETCH_ASSOC);
 } catch (PDOException $exception) {
-    $impact = [];
-    error_log('TMTH impact figures unavailable');
+    error_log('TMTH daily impact totals unavailable');
 }
 
-$hasDonations = isset($impact['received']);
+$runningProjects = null;
+try {
+    $runningProjects = (int) $pdo->query("SELECT COUNT(*) FROM campaigns WHERE status = 'active'")->fetchColumn();
+} catch (PDOException $exception) {
+    error_log('TMTH running project count unavailable');
+}
+
 $metrics = [
-    'Donations received' => $hasDonations ? 'BDT ' . number_format((float) $impact['received'], 2) : 'Coming soon',
-    'Unique donors' => $hasDonations ? number_format((int) $impact['donors']) : 'Coming soon',
-    'Completed activities' => !empty($impact['activities']) ? number_format((int) $impact['activities']) : 'Coming soon',
+    'Donations received today' => isset($impact['received']) ? 'BDT ' . number_format((float) $impact['received'], 2) : 'Unavailable',
+    'Expenses recorded today' => isset($impact['expenses']) ? 'BDT ' . number_format((float) $impact['expenses'], 2) : 'Unavailable',
+    'Projects currently running' => $runningProjects !== null ? number_format($runningProjects) : 'Unavailable',
 ];
 
 try {
@@ -80,35 +95,22 @@ include 'includes/header.php';
 
     <section id="at-a-glance" class="home-section home-impact" aria-labelledby="impact-heading">
         <div class="container">
-            <div class="home-section-heading">
-                <h2 id="impact-heading">At a Glance</h2>
-                <p>Thank you for making this work possible.</p>
-            </div>
-            <div class="home-impact-grid">
-                <div class="home-goal">
-                    <p class="home-kicker">Our project goal</p>
-                    <strong>1,000</strong>
-                    <p>We aim to deliver 1,000 projects. We’ll share progress updates soon.</p>
+            <div class="home-section-heading home-section-heading-row">
+                <div>
+                    <h2 id="impact-heading">At a Glance</h2>
+                    <p><time datetime="<?= programEscape($impactDate) ?>"><?= programEscape(date('j F Y', strtotime($impactDate))) ?></time> · Bangladesh time</p>
                 </div>
-                <dl class="home-metrics">
-                    <?php foreach ($metrics as $label => $value): ?>
-                        <div>
-                            <dt><?= programEscape($label) ?></dt>
-                            <dd><?= programEscape($value) ?></dd>
-                        </div>
-                    <?php endforeach; ?>
-                </dl>
+                <a class="home-text-link" href="#campaigns">View running projects</a>
             </div>
-            <p class="home-impact-note">
-                <?php if ($hasDonations): ?>
-                    Verified donations recorded since <?= programEscape($impact['donation_start']) ?>.
-                <?php else: ?>
-                    Donation and donor totals will appear as verified records are added.
-                <?php endif; ?>
-                <?php if (!empty($impact['activity_start'])): ?>
-                    Activity records begin <?= programEscape($impact['activity_start']) ?>.
-                <?php endif; ?>
-            </p>
+            <dl class="home-metrics">
+                <?php foreach ($metrics as $label => $value): ?>
+                    <div>
+                        <dt><?= programEscape($label) ?></dt>
+                        <dd><?= programEscape($value) ?></dd>
+                    </div>
+                <?php endforeach; ?>
+            </dl>
+            <p class="home-impact-note">Daily amounts reflect verified donations and posted expenses, including any reversals recorded today.</p>
         </div>
     </section>
 
