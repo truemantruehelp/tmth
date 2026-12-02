@@ -136,7 +136,7 @@ try {
 
         if (!$isProgrammeAdmin) {
             $linkedin = trim((string) filter_input(INPUT_POST, 'linkedin_url'));
-            if ($linkedin !== '' && !preg_match('~^https://(?:[a-z]{2}\\.|www\\.)?linkedin\\.com/in/[a-z0-9_%.-]+/?(?:\\?[^\\s#]*)?$~iD', $linkedin)) {
+            if ($linkedin !== '' && !preg_match('~^https://(?:[a-z]{2}\.|www\.)?linkedin\.com/in/[a-z0-9_%.-]+/?(?:\?[^\s#]*)?$~iD', $linkedin)) {
                 throw new InvalidArgumentException('Enter a valid HTTPS LinkedIn profile URL.');
             }
             if (strlen($linkedin) > 500) {
@@ -344,16 +344,16 @@ require __DIR__ . '/../includes/program_staff_header.php';
             const feedback = document.getElementById('profile-prefill-feedback');
             button.addEventListener('click', async () => {
                 const cv = form.elements.cv.files[0];
-                const cvText = cv && /\\.txt$/i.test(cv.name) && cv.size <= 2 * 1024 * 1024
+                const cvText = cv && /\.txt$/i.test(cv.name) && cv.size <= 2 * 1024 * 1024
                     ? (await cv.text()).slice(0, 16000) : '';
                 const text = source.value || cvText;
                 const labels = {
-                    qualifications: /^(?:qualifications?|education)\\s*[:–-]\\s*(.+)$/im,
-                    specialty: /^(?:specialty|speciality|specialization)\\s*[:–-]\\s*(.+)$/im,
-                    designation: /^(?:designation|job title|position)\\s*[:–-]\\s*(.+)$/im,
-                    registration_number: /^BMDC(?: registration)?(?: number| no\\.?)?\\s*[:–-]\\s*(.+)$/im,
-                    work_email: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i,
-                    work_phone: /^(?:phone|mobile|telephone)\\s*[:–-]\\s*([+0-9 ()-]+)$/im
+                    qualifications: /^(?:qualifications?|education)\s*[:–-]\s*(.+)$/im,
+                    specialty: /^(?:specialty|speciality|specialization)\s*[:–-]\s*(.+)$/im,
+                    designation: /^(?:designation|job title|position)\s*[:–-]\s*(.+)$/im,
+                    registration_number: /^BMDC(?: registration)?(?: number| no\.?)?\s*[:–-]\s*(.+)$/im,
+                    work_email: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
+                    work_phone: /^(?:phone|mobile|telephone)\s*[:–-]\s*([+0-9 ()-]+)$/im
                 };
                 let filled = 0;
                 for (const [name, pattern] of Object.entries(labels)) {
