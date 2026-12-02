@@ -248,6 +248,7 @@ endif;
                 </a></p>
             <?php endif; ?>
             <?php if ($canEnterAccounts): ?>
+                <p><a href="admin/daily_review.php" target="_top"><?= $embedded ? 'হিসাব পর্যালোচনা' : 'Daily Accounting review' ?></a></p>
                 <details id="staff-accounting" <?= filter_input(INPUT_GET, 'accounting') === '1' ? 'open' : '' ?>>
                     <summary><?= $embedded ? 'দৈনিক হিসাব লিখুন' : 'Quick accounting entry' ?></summary>
                     <iframe src="admin/accounting.php?chat=1" title="TMTH quick accounting entry"
@@ -261,6 +262,9 @@ endif;
                 <p id="staff-accounting">Quick accounting entry requires an admin account or Accounting access granted by an admin.</p>
             <?php endif; ?>
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
+                <a href="track.php" target="_top"><?= $embedded ? 'অনুদানের অবস্থা' : 'Track my donation' ?></a>
+                <a href="track.php?kind=request" target="_top"><?= $embedded ? 'আবেদনের অবস্থা' : 'Track my GP or training request' ?></a>
+                <a href="project-progress.php" target="_top"><?= $embedded ? 'প্রকল্পের অগ্রগতি' : 'Project progress' ?></a>
                 <a href="gp-world-guide.php" target="_top">
                     <?= $embedded ? 'চার দেশে জিপি সেবা' : 'GP guide in Bangla' ?>
                 </a>

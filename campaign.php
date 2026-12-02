@@ -654,4 +654,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+<div class="container pb-4">
+    <a class="btn btn-outline-success" href="project-progress.php?id=<?= (int) $campaign['id'] ?>">Project progress / প্রকল্পের অগ্রগতি</a>
+</div>
 <?php include 'includes/footer.php'; ?>
