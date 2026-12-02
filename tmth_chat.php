@@ -261,6 +261,9 @@ endif;
                 <p id="staff-accounting">Quick accounting entry requires an admin account or Accounting access granted by an admin.</p>
             <?php endif; ?>
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
+                <a href="free-ai-models.php" target="_top">
+                    <?= $embedded ? 'ফ্রি এআই মডেল দেখুন' : 'Explore free AI models' ?>
+                </a>
                 <?php if ($embedded): ?>
                     <button type="button" data-chat-question="ওয়েবসাইটের সুবিধা কী কী?">ওয়েবসাইটের সুবিধা</button>
                     <?php if (is_readable(__DIR__ . '/includes/research_directory.txt')): ?>
