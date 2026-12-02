@@ -64,12 +64,24 @@ $models = [
             'Check current quotas' => 'https://console.groq.com/docs/rate-limits',
         ],
     ],
+    [
+        'id' => 'health', 'task' => 'Healthcare workflows', 'name' => 'MedGemma 1.5 4B',
+        'maker' => 'Google', 'access' => 'Downloadable weights under Google’s Health AI Developer Foundations terms',
+        'model' => 'google/medgemma-1.5-4b-it',
+        'use' => 'Doctor workflow: turn a fictional visit note into a draft with history and follow-up items for clinician review. Patient workflow: draft a plain-language version of clinician-approved visit instructions for staff to check before sharing.',
+        'setup' => 'Review and accept the model terms on Hugging Face, then run the Transformers example locally. Local inference needs no hosted API key. Use fictional data in demonstrations.',
+        'links' => [
+            'Download model weights and view Python examples' => 'https://huggingface.co/google/medgemma-1.5-4b-it',
+            'Review intended use, limitations and evaluations' => 'https://developers.google.com/health-ai-developer-foundations/medgemma/model-card',
+        ],
+    ],
 ];
 $updates = [
     'Google · Gemini API release notes' => 'https://aistudio.google.com/docs/changelog',
     'Groq · Hosted model catalog' => 'https://console.groq.com/docs/models',
     'OpenAI · Model and research announcements' => 'https://openai.com/news/research/',
     'Black Forest Labs · Model announcements' => 'https://bfl.ai/blog',
+    'Google · Health AI model announcements' => 'https://developers.google.com/health-ai-developer-foundations/blog',
     'BUET CSE NLP Group · Published models' => 'https://huggingface.co/csebuetnlp/models',
 ];
 $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -78,7 +90,7 @@ include __DIR__ . '/includes/header.php';
 <main id="main-content" class="container py-5">
     <header class="mb-4">
         <h1>Free AI Model Guide</h1>
-        <p>Five starting points for audio, video, images, Bangla summaries and AI agents.</p>
+        <p>Six starting points for audio, video, images, Bangla summaries, AI agents and healthcare.</p>
         <p class="text-muted small">Reviewed <time datetime="2026-12-02">2 December 2026</time>. Hosted free tiers have quotas. Local models use your own hardware.</p>
     </header>
     <nav class="mb-4 d-flex flex-wrap gap-2" aria-label="Browse AI model uses">
@@ -87,6 +99,7 @@ include __DIR__ . '/includes/header.php';
         <a class="btn btn-sm btn-outline-success" href="#images">Images</a>
         <a class="btn btn-sm btn-outline-success" href="#bangla">Bangla summaries</a>
         <a class="btn btn-sm btn-outline-success" href="#agents">Agentic AI</a>
+        <a class="btn btn-sm btn-outline-success" href="#health">Healthcare</a>
         <a class="btn btn-sm btn-outline-success" href="#model-updates">Model updates</a>
     </nav>
 
@@ -102,6 +115,9 @@ include __DIR__ . '/includes/header.php';
                         <p class="mb-3"><code><?= $escape($model['model']) ?></code></p>
                         <p><strong>Try it for this task.</strong> <?= $escape($model['use']) ?></p>
                         <p><strong>Getting started.</strong> <?= $escape($model['setup']) ?></p>
+                        <?php if ($model['id'] === 'health'): ?>
+                            <p class="small text-muted">Keep patient records out of public demos and unapproved services. A qualified clinician must review any patient-facing draft and make decisions about diagnosis, triage and treatment.</p>
+                        <?php endif; ?>
                         <ul class="mb-0">
                             <?php foreach ($model['links'] as $label => $url): ?>
                                 <li><a href="<?= $escape($url) ?>"><?= $escape($label) ?></a></li>
