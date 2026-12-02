@@ -4,7 +4,10 @@ require_once __DIR__ . '/includes/program_access.php';
 require_once __DIR__ . '/includes/program_workflow.php';
 require_once __DIR__ . '/includes/program_notifications.php';
 
+require_once __DIR__ . '/includes/discord_notifications.php';
+
 header('Cache-Control: no-store, private');
+$discordInvite = tmthDiscordInvite(tmthDiscordConfig());
 $programs = ['gp' => 'TMTH GP', 'training' => 'দক্ষতা উন্নয়ন প্রশিক্ষণ'];
 $_SESSION['program_request_token'] ??= bin2hex(random_bytes(32));
 $submitted = !empty($_SESSION['program_request_received']);
@@ -95,6 +98,9 @@ include __DIR__ . '/includes/header.php';
 ?>
 <main class="container py-5" lang="bn">
     <h1>স্বাস্থ্যসেবা ও দক্ষতা উন্নয়ন</h1>
+    <?php if ($discordInvite): ?>
+        <p><a href="<?= programEscape($discordInvite) ?>" target="_blank" rel="noopener noreferrer">TMTH-এর সাধারণ ঘোষণা পেতে Discord-এ যোগ দিন</a></p>
+    <?php endif; ?>
     <p><a href="services_guide.php">TMTH সেবার তথ্য ইমেইলে নিন</a></p>
 
     <div class="row g-4 my-3">
