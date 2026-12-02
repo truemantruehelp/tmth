@@ -1,6 +1,8 @@
 <?php
 // donate.php - Enhanced with Guest Donation System (Single Field)
 require_once 'includes/config.php';
+require_once __DIR__ . '/includes/public_tracking.php';
+$trackingCode = null;
 
 $campaign_id = $_GET['campaign'] ?? 0;
 $amount = $_GET['amount'] ?? 0;
@@ -132,6 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             );
             
             if ($donation_id) {
+                $trackingCode = tmthIssueTracking($pdo, 'donation', (int) $donation_id);
                 if ($payment_method == 'bikash') {
                     $success = "Thank you for your donation of ৳" . number_format($amount, 0) . "! Your Bikash payment is pending verification. We'll update the status once we confirm your transaction.";
                 } else {
@@ -232,6 +235,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         </div>
                         <?php endif; ?>
                         
+                        <?php if ($trackingCode): ?><p><a href="<?= htmlspecialchars(tmthTrackingHref($trackingCode), ENT_QUOTES, 'UTF-8') ?>">Save your private donation tracking link</a></p><?php endif; ?>
                         <!-- Guest Account Information -->
                         <?php if(isset($_SESSION['guest_donation']) && $_SESSION['guest_donation']): ?>
                         <div class="card-body border-top">

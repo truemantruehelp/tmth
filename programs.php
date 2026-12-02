@@ -5,13 +5,15 @@ require_once __DIR__ . '/includes/program_workflow.php';
 require_once __DIR__ . '/includes/program_notifications.php';
 
 require_once __DIR__ . '/includes/discord_notifications.php';
+require_once __DIR__ . '/includes/public_tracking.php';
 
 header('Cache-Control: no-store, private');
 $discordInvite = tmthDiscordInvite(tmthDiscordConfig());
 $programs = ['gp' => 'TMTH GP', 'training' => 'দক্ষতা উন্নয়ন প্রশিক্ষণ'];
 $_SESSION['program_request_token'] ??= bin2hex(random_bytes(32));
 $submitted = !empty($_SESSION['program_request_received']);
-unset($_SESSION['program_request_received']);
+$trackingCode = $submitted ? ($_SESSION['tmth_request_tracking'] ?? null) : null;
+unset($_SESSION['program_request_received'], $_SESSION['tmth_request_tracking']);
 $error = '';
 $trainingFields = [
     'email' => ['ইমেইল (ঐচ্ছিক)', 254, false, 'email'],
@@ -61,8 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $statement->execute([$selected, $name, $phone, hash('sha256', $selected . ':' . $token)]);
             $isNewRequest = $statement->rowCount() === 1;
+            $requestId = (int) $pdo->lastInsertId();
             if ($details !== null) {
-                $requestId = $pdo->lastInsertId();
                 $statement = $pdo->prepare(
                     'INSERT INTO tmth_training_applications
                      (request_id, email, locality, education, experience, availability, motivation)
@@ -73,6 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->commit();
             unset($_SESSION['program_request_token']);
             $_SESSION['program_request_received'] = true;
+            $_SESSION['tmth_request_tracking'] = tmthIssueTracking($pdo, 'request', $requestId);
             if ($isNewRequest) {
                 notifyProgramTeam();
             }
@@ -98,6 +101,7 @@ include __DIR__ . '/includes/header.php';
 ?>
 <main class="container py-5" lang="bn">
     <h1>স্বাস্থ্যসেবা ও দক্ষতা উন্নয়ন</h1>
+    <p><a href="track.php?kind=request">আগের আবেদনের অবস্থা দেখুন</a></p>
     <?php if ($discordInvite): ?>
         <p><a href="<?= programEscape($discordInvite) ?>" target="_blank" rel="noopener noreferrer">TMTH-এর সাধারণ ঘোষণা পেতে Discord-এ যোগ দিন</a></p>
     <?php endif; ?>
@@ -127,6 +131,7 @@ include __DIR__ . '/includes/header.php';
         <h2 class="h4"><?= $selected === 'training' ? 'প্রশিক্ষণের আবেদন' : 'GP অ্যাপয়েন্টমেন্টের অনুরোধ' ?></h2>
         <?php if ($submitted): ?>
             <p class="alert alert-success" role="status">অনুরোধ পেয়েছি। সময় ও অংশগ্রহণের বিষয়টি নিশ্চিত করতে TMTH আপনার সঙ্গে যোগাযোগ করবে।</p>
+            <?php if ($trackingCode): ?><p><a href="<?= programEscape(tmthTrackingHref($trackingCode)) ?>">আবেদনের অবস্থা দেখতে ব্যক্তিগত লিংকটি সংরক্ষণ করুন</a></p><?php endif; ?>
         <?php endif; ?>
         <?php if ($error !== ''): ?>
             <p class="alert alert-danger" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
