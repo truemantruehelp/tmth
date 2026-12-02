@@ -261,6 +261,9 @@ endif;
                 <p id="staff-accounting">Quick accounting entry requires an admin account or Accounting access granted by an admin.</p>
             <?php endif; ?>
             <div class="tmth-chat-prompts" role="group" aria-label="Suggested questions">
+                <a href="gp-world-guide.php" target="_top">
+                    <?= $embedded ? 'চার দেশে জিপি সেবা' : 'GP guide in Bangla' ?>
+                </a>
                 <a href="free-ai-models.php" target="_top">
                     <?= $embedded ? 'ফ্রি এআই মডেল দেখুন' : 'Explore free AI models' ?>
                 </a>

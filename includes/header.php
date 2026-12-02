@@ -2076,6 +2076,9 @@ $is_homepage = (basename($_SERVER['PHP_SELF']) == 'index.php');
                         <a class="nav-link" href="programs.php">GP &amp; Training</a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link" href="gp-world-guide.php">GP Guide <span lang="bn">(বাংলা)</span></a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link" href="international_research.php">Research</a>
                     </li>
                     <li class="nav-item">
