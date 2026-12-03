@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/program_access.php';
 require_once __DIR__ . '/../includes/program_workflow.php';
+require_once __DIR__ . '/../includes/gp_chat_accounts.php';
 
 $access = requireProgramAccess($pdo);
 $isProgrammeAdmin = $access === 'admin';
@@ -114,6 +115,7 @@ try {
             }
             if ($action === 'reject') {
                 $pdo->prepare('DELETE FROM tmth_gp_doctor_profile_requests WHERE user_id = ?')->execute([$id]);
+                gpChatNotice($pdo, (int) $id, (int) $_SESSION['user_id'], 'Your requested profile update was declined.');
                 $pdo->commit();
                 $_SESSION['gp_doctor_feedback'] = 'Profile update declined.';
                 header('Location: gp_doctors.php?id=' . $id, true, 303);
@@ -209,6 +211,7 @@ try {
         $statement->execute($parameters);
         if ($action === 'approve') {
             $pdo->prepare('DELETE FROM tmth_gp_doctor_profile_requests WHERE user_id = ?')->execute([$id]);
+            gpChatNotice($pdo, (int) $id, (int) $_SESSION['user_id'], 'Your requested profile update was approved.');
         }
         $pdo->commit();
         $_SESSION['gp_doctor_saved'] = (int) $id;
