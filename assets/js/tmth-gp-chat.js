@@ -26,10 +26,10 @@
         for (const [name, title, type, max, value, optional] of fields) {
             const wrapper = text('label', title);
             wrapper.className = 'd-block mb-2';
-            const input = document.createElement('input');
+            const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
             input.className = 'form-control';
             input.name = name;
-            input.type = type;
+            if (type !== 'textarea') input.type = type;
             input.maxLength = max;
             input.required = !optional;
             input.value = value ?? '';
@@ -93,10 +93,24 @@
         privateTimer = window.setTimeout(() => {
             reset('Doctor services').append(text('p', 'The private session expired. Use Doctor status to verify again.'));
         }, account.secondsRemaining * 1000);
-        panel.append(text('h3', 'Messages from TMTH'));
+        panel.append(text('h3', 'Messages and announcements'));
+        if (account.messageKey) {
+            const details = document.createElement('details');
+            details.append(text('summary', 'Message TMTH admin'));
+            details.append(text('p', 'Use this for availability, contact updates or account questions. Keep patient details out of this inbox.'));
+            const messageForm = form(details, 'Send message to admin', [
+                ['message', 'Your message', 'textarea', 1000],
+            ], 'message_admin');
+            const key = document.createElement('input');
+            key.type = 'hidden';
+            key.name = 'submission_key';
+            key.value = account.messageKey;
+            messageForm.append(key);
+            panel.append(details);
+        }
         if (!account.notices.length) panel.append(text('p', 'No messages yet.'));
         for (const item of account.notices) {
-            const audience = item.audience === 'all' ? 'All doctors' : 'Private message';
+            const audience = {all: 'All doctors', private: 'TMTH admin', sent: 'You → TMTH admin'}[item.audience] ?? 'Message';
             panel.append(text('p', audience + ' · ' + item.created_at + ' · ' + item.message));
         }
         const pages = [
@@ -197,7 +211,7 @@
                 start('register');
                 return true;
             }
-            if (/\bmy\s+(?:doctor\s+)?(?:application\s+)?status\b|\b(?:doctor|bmdc|bmi)\b.*\b(?:status|profile|certificate)\b|আমার.*অবস্থা|চিকিৎসক.*(?:অবস্থা|সনদ|প্রোফাইল)/i.test(question)) {
+            if (/\bmy\s+(?:doctor\s+)?(?:application\s+)?status\b|\b(?:doctor|bmdc|bmi)\b.*\b(?:status|profile|certificate)\b|\b(?:message|write to|contact)\b.{0,20}\b(?:tmth\s+)?admin\b|অ্যাডমিন.*মেসেজ|আমার.*অবস্থা|চিকিৎসক.*(?:অবস্থা|সনদ|প্রোফাইল)/i.test(question)) {
                 start('lookup');
                 return true;
             }

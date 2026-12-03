@@ -30,3 +30,16 @@ CREATE TABLE IF NOT EXISTS tmth_gp_doctor_broadcasts (
     message VARCHAR(1000) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tmth_gp_doctor_admin_messages (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    submission_key CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    message VARCHAR(1000) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at TIMESTAMP NULL DEFAULT NULL,
+    read_by INT NULL,
+    UNIQUE KEY ix_gp_doctor_message_submission (user_id, submission_key),
+    KEY ix_gp_doctor_message_thread (user_id, id),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

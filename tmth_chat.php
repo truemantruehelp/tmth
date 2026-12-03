@@ -307,6 +307,6 @@ endif;
         </div>
     </div>
 </main>
-<script src="assets/js/tmth-gp-chat.js?v=1" defer></script>
+<script src="assets/js/tmth-gp-chat.js?v=2" defer></script>
 <script src="assets/js/tmth-chat.js?v=gp1" defer></script>
 <?php if ($embedded): ?></body></html><?php else: include 'includes/footer.php'; endif; ?>

@@ -100,7 +100,7 @@ try {
         $reply['message'] = 'The private doctor session is closed.';
     }
 
-    if (in_array($action, ['status', 'profile', 'password'], true)) {
+    if (in_array($action, ['status', 'profile', 'password', 'message_admin'], true)) {
         $verified = $_SESSION['gp_chat_verified'] ?? null;
         if (!$verified || $verified['expires'] <= time()) {
             unset($_SESSION['gp_chat_verified']);
@@ -123,6 +123,28 @@ try {
             throw new InvalidArgumentException('This doctor account is unavailable.');
         }
         $approved = $doctor['gp'] && $doctor['account_status'] === 'active' && $doctor['verified_at'] !== null;
+        $canMessage = in_array($doctor['enrollment'], ['pending', 'approved', 'declined'], true)
+            || ($doctor['gp'] && $doctor['account_status'] === 'active');
+        $newAdminMessage = false;
+        if ($action === 'message_admin') {
+            $message = trim((string) filter_input(INPUT_POST, 'message'));
+            $submission = (string) filter_input(INPUT_POST, 'submission_key');
+            if (!$canMessage || !preg_match('/\A[a-f0-9]{32}\z/', $submission)
+                || !preg_match('/\A[^\x00]{1,1000}\z/us', $message)) {
+                throw new InvalidArgumentException('Enter a message of up to 1,000 characters.');
+            }
+            $check = $pdo->prepare('SELECT id FROM tmth_gp_doctor_admin_messages WHERE user_id = ? AND submission_key = ?');
+            $check->execute([$userId, $submission]);
+            if (!$check->fetchColumn()) {
+                if (!gpChatRate($pdo, 'doctor-message:' . $userId, 8)) {
+                    throw new InvalidArgumentException('Too many messages this hour. Please try again later.');
+                }
+                $save = $pdo->prepare('INSERT INTO tmth_gp_doctor_admin_messages (user_id, submission_key, message) VALUES (?, ?, ?)');
+                $save->execute([$userId, $submission, $message]);
+                $newAdminMessage = true;
+            }
+            $reply['message'] = 'Your message is saved in the TMTH admin inbox.';
+        }
         if ($action === 'password' || $action === 'profile') {
             if (!$approved) {
                 throw new InvalidArgumentException('This feature is available after approval.');
@@ -177,15 +199,18 @@ try {
         $notices = $pdo->prepare("SELECT message, created_at, audience FROM (
             SELECT id, message, created_at, 'private' AS audience FROM tmth_gp_doctor_notices WHERE user_id = ?
             UNION ALL
+            SELECT id, message, created_at, 'sent' AS audience FROM tmth_gp_doctor_admin_messages WHERE user_id = ?
+            UNION ALL
             SELECT id, message, created_at, 'all' AS audience FROM tmth_gp_doctor_broadcasts
             WHERE ? = 1 AND created_at >= ?
         ) AS inbox ORDER BY created_at DESC, id DESC, audience LIMIT 51 OFFSET ?");
         $broadcastAudience = $doctor['enrollment'] === 'pending'
             || ($doctor['account_status'] === 'active' && (bool) $doctor['gp'] && $doctor['enrollment'] !== 'declined');
         $notices->bindValue(1, $userId, PDO::PARAM_INT);
-        $notices->bindValue(2, (int) $broadcastAudience, PDO::PARAM_INT);
-        $notices->bindValue(3, $doctor['account_created_at']);
-        $notices->bindValue(4, $noticePage * 50, PDO::PARAM_INT);
+        $notices->bindValue(2, $userId, PDO::PARAM_INT);
+        $notices->bindValue(3, (int) $broadcastAudience, PDO::PARAM_INT);
+        $notices->bindValue(4, $doctor['account_created_at']);
+        $notices->bindValue(5, $noticePage * 50, PDO::PARAM_INT);
         $notices->execute();
         $inbox = $notices->fetchAll(PDO::FETCH_ASSOC);
         $certificates = $pdo->prepare('SELECT certificate_id, service_role, served_from, served_until
@@ -196,6 +221,7 @@ try {
             'secondsRemaining' => max(0, $verified['expires'] - time()),
             'name' => $doctor['professional_name'], 'status' => $approved ? 'Approved'
                 : ($doctor['enrollment'] === 'declined' ? 'Declined' : ($doctor['enrollment'] === 'pending' ? 'Pending review' : 'Access inactive')),
+            'messageKey' => $canMessage ? bin2hex(random_bytes(16)) : null,
             'canPassword' => $approved && $doctor['enrollment'] === 'approved',
             'profile' => $approved ? array_intersect_key(($request ? json_decode($request, true, 512, JSON_THROW_ON_ERROR) : []) + $doctor, $editable) : null,
             'profilePending' => $request !== false,
@@ -203,6 +229,13 @@ try {
             'certificates' => $certificates->fetchAll(PDO::FETCH_ASSOC),
         ];
         $pdo->commit();
+        if ($newAdminMessage) {
+            $config = tmthMailConfig();
+            $notified = sendTmthEmail($config, $config['notification_email'] ?? '', 'New TMTH doctor message',
+                "A doctor sent a private message. Sign in to TMTH to read it:\nhttps://tmth.online/admin/gp_enrollments.php?id=" . $userId);
+            $reply['message'] .= $notified ? ' The mail server accepted the admin notification.'
+                : ' Email notification could not be confirmed.';
+        }
     }
 } catch (InvalidArgumentException $exception) {
     if ($pdo->inTransaction()) $pdo->rollBack();
