@@ -70,6 +70,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <a class="doctor-primary" href="program_requests.php">Open GP appointments</a>
     <a href="gp_patient.php">Find a patient by ID or barcode</a>
     <a href="gp_doctors.php">Manage my doctor profile</a>
+    <a href="gp_referrals.php">Government hospital referrals</a>
 </section>
 
 <section aria-labelledby="doctor-activity">
