@@ -3,9 +3,11 @@ require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/program_access.php';
 require_once __DIR__ . '/../includes/program_workflow.php';
 require_once __DIR__ . '/../includes/gp_patients.php';
+require_once __DIR__ . '/../includes/gp_clinical_safety.php';
 
 $access = requireProgramAccess($pdo);
 $isProgrammeAdmin = $access === 'admin';
+$doctorId = (int) $_SESSION['user_id'];
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $error = '';
 $records = [];
@@ -28,26 +30,37 @@ try {
 
     $doctorProfile = null;
     if ($gp) {
-        try {
-            $profile = $pdo->prepare(
-                'SELECT professional_name, registration_number FROM tmth_gp_doctor_profiles
-                 WHERE user_id = ? AND verified_at IS NOT NULL AND registration_number IS NOT NULL'
-            );
-            $profile->execute([$_SESSION['user_id']]);
-            $doctorProfile = $profile->fetch(PDO::FETCH_ASSOC) ?: null;
-        } catch (PDOException $exception) {
-            // Existing installs can still record consultations before applying the profile migration.
-            if ($exception->getCode() !== '42S02') throw $exception;
-        }
+        $profile = $pdo->prepare(
+            'SELECT professional_name, registration_number FROM tmth_gp_doctor_profiles
+             WHERE user_id = ? AND verified_at IS NOT NULL AND registration_number IS NOT NULL'
+        );
+        $profile->execute([$doctorId]);
+        $doctorProfile = $profile->fetch(PDO::FETCH_ASSOC) ?: null;
+        gpAudit($pdo, $doctorId, 'consultation_view', $id);
     }
 
-    $patient = $gp ? gpPatientForRequest($pdo, $id) : null;
+    $patient = null;
+    if ($gp) {
+        $ownVisit = $pdo->prepare('SELECT 1 FROM tmth_gp_encounters WHERE request_id = ? AND doctor_id = ? LIMIT 1');
+        $ownVisit->execute([$id, $doctorId]);
+        if ($ownVisit->fetchColumn()) {
+            $patient = gpPatientForRequest($pdo, $id);
+        }
+    }
+    $safetyFields = [
+        'allergies' => ['Allergies and reactions (record none known or unknown if applicable)', 2000, true, 'textarea'],
+        'current_medicines' => ['Current medicines (record none reported or unknown if applicable)', 2000, true, 'textarea'],
+    ];
+    $safetyValues = [];
+    $identityConfirmed = false;
+    $consentConfirmed = false;
+    $prescriptionReviewed = false;
     $patientNumber = '';
     $registerPatient = false;
     $fields = $gp ? [
         'patient_name' => ['Patient name', 100, true, 'text'],
         'birth_date' => ['Date of birth', 10, false, 'date'],
-        'history' => ['Symptoms, relevant history and allergies', 4000, false, 'textarea'],
+        'history' => ['Symptoms and relevant history', 4000, false, 'textarea'],
         'assessment' => ['Working diagnosis and clinical assessment', 4000, true, 'textarea'],
         'recommendations' => ['Recommendations and referrals', 4000, true, 'textarea'],
         'prescription' => ['Prescription (medicine, strength, dose, route, frequency and duration)', 4000, false, 'textarea'],
@@ -79,18 +92,29 @@ try {
             foreach ($fields as $key => $spec) {
                 $values[$key] = trim((string) filter_input(INPUT_POST, $key));
             }
-            $data = workflowFields($fields);
             if ($gp) {
-                if ($doctorProfile) {
-                    $data['registration_number'] = $doctorProfile['registration_number'];
-                    $values['registration_number'] = $data['registration_number'];
+                foreach ($safetyFields as $key => $spec) {
+                    $safetyValues[$key] = trim((string) filter_input(INPUT_POST, $key));
                 }
-                if (!workflowDate($data['birth_date']) || !workflowDate($data['follow_up']) ||
-                    ($data['prescription'] !== null && $data['registration_number'] === null)) {
-                    throw new InvalidArgumentException('Dates or doctor registration number');
-                }
+                $identityConfirmed = filter_input(INPUT_POST, 'identity_confirmed') === 'yes';
+                $consentConfirmed = filter_input(INPUT_POST, 'consent_confirmed') === 'yes';
+                $prescriptionReviewed = filter_input(INPUT_POST, 'prescription_reviewed') === 'yes';
                 $patientNumber = trim((string) filter_input(INPUT_POST, 'patient_number'));
                 $registerPatient = filter_input(INPUT_POST, 'register_patient') === 'yes';
+            }
+            $data = workflowFields($fields);
+            if ($gp) {
+                $safety = workflowFields($safetyFields);
+                if (!$identityConfirmed || !$consentConfirmed) {
+                    throw new InvalidArgumentException('Patient identity and consent must be confirmed');
+                }
+                if (!workflowDate($data['birth_date']) || !workflowDate($data['follow_up'])) {
+                    throw new InvalidArgumentException('Date of birth or follow-up date');
+                }
+                if ($data['prescription'] !== null && !$prescriptionReviewed) {
+                    throw new InvalidArgumentException('Review the prescription before issuing it');
+                }
+                $data['registration_number'] = $doctorProfile['registration_number'] ?? null;
                 $pdo->beginTransaction();
                 $lock = $pdo->prepare('SELECT id FROM tmth_program_requests WHERE id = ? FOR UPDATE');
                 $lock->execute([$id]);
@@ -102,7 +126,20 @@ try {
                     header('Location: program_case.php?id=' . $id, true, 303);
                     exit;
                 }
-                gpLinkPatient($pdo, $id, $data, $patientNumber, $registerPatient, $request['phone']);
+                if ($data['prescription'] !== null) {
+                    $profile = $pdo->prepare(
+                        'SELECT professional_name, registration_number FROM tmth_gp_doctor_profiles
+                         WHERE user_id = ? AND verified_at IS NOT NULL AND registration_number IS NOT NULL FOR UPDATE'
+                    );
+                    $profile->execute([$doctorId]);
+                    $doctorProfile = $profile->fetch(PDO::FETCH_ASSOC) ?: null;
+                    if (!$doctorProfile || trim($doctorProfile['registration_number']) === '') {
+                        throw new InvalidArgumentException('A verified doctor profile is required to issue a prescription');
+                    }
+                    $data['registration_number'] = $doctorProfile['registration_number'];
+                }
+                gpLinkPatient($pdo, $id, $data, $patientNumber, $registerPatient, $request['phone'], $patient !== null);
+                $linkedPatient = gpPatientForRequest($pdo, $id);
                 $doctorName = $doctorProfile['professional_name'] ?? null;
                 if ($doctorName === null) {
                     $doctor = $pdo->prepare('SELECT name FROM users WHERE id = ?');
@@ -113,9 +150,15 @@ try {
                     'INSERT INTO tmth_gp_encounters
                      (request_id, doctor_id, doctor_name, patient_name, birth_date, history, assessment,
                       recommendations, prescription, registration_number, follow_up, submission_key)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id'
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $stmt->execute([$id, $_SESSION['user_id'], $doctorName, ...array_values($data), $submissionKey]);
+                $encounterId = (int) $pdo->lastInsertId();
+                $details = $pdo->prepare('INSERT INTO tmth_gp_encounter_safety
+                    (encounter_id, allergies, current_medicines, prescription_reviewed) VALUES (?, ?, ?, ?)');
+                $details->execute([$encounterId, $safety['allergies'], $safety['current_medicines'],
+                    (int) ($data['prescription'] !== null)]);
+                gpAudit($pdo, $doctorId, 'consultation_saved', $id, $encounterId, (int) $linkedPatient['id']);
                 $pdo->commit();
             } else {
                 $decision = (string) filter_input(INPUT_POST, 'decision');
@@ -149,10 +192,18 @@ try {
         $application = $stmt->fetch(PDO::FETCH_ASSOC);
     }
     $before = filter_input(INPUT_GET, 'before', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $table = $gp ? 'tmth_gp_encounters' : 'tmth_training_reviews';
-    $stmt = $pdo->prepare("SELECT * FROM $table WHERE request_id = ?" .
-        ($before ? ' AND id < ?' : '') . ' ORDER BY id DESC LIMIT 51');
-    $stmt->execute($before ? [$id, $before] : [$id]);
+    $sql = $gp
+        ? 'SELECT e.*, safety.allergies, safety.current_medicines FROM tmth_gp_encounters AS e
+           LEFT JOIN tmth_gp_encounter_safety AS safety ON safety.encounter_id = e.id
+           WHERE e.request_id = ? AND e.doctor_id = ?'
+        : 'SELECT * FROM tmth_training_reviews WHERE request_id = ?';
+    $parameters = $gp ? [$id, $doctorId] : [$id];
+    if ($before) {
+        $sql .= $gp ? ' AND e.id < ?' : ' AND id < ?';
+        $parameters[] = $before;
+    }
+    $stmt = $pdo->prepare($sql . ' ORDER BY id DESC LIMIT 51');
+    $stmt->execute($parameters);
     $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $exception) {
     if ($pdo->inTransaction()) $pdo->rollBack();
@@ -219,6 +270,17 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <p class="gp-scan-status" data-scan-status aria-live="polite">Use a USB or Bluetooth barcode reader, or type the 12-digit ID.</p>
         </fieldset>
     <?php endif; ?>
+    <?php if ($gp): ?>
+        <label class="gp-create-id">
+            <input type="checkbox" name="identity_confirmed" value="yes" required <?= $identityConfirmed ? 'checked' : '' ?>>
+            I verified that this is the correct patient.
+        </label>
+        <label class="gp-create-id">
+            <input type="checkbox" name="consent_confirmed" value="yes" required <?= $consentConfirmed ? 'checked' : '' ?>>
+            I confirmed consent for this consultation and its documentation.
+        </label>
+        <?php workflowFieldInputs($safetyFields, $safetyValues); ?>
+    <?php endif; ?>
     <?php if (!$gp): ?>
         <label>Decision
             <select name="decision" required>
@@ -231,6 +293,10 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <?php endif; ?>
     <?php foreach ($fields as $key => $field): ?>
         <?php if ($gp && $key === 'history') require __DIR__ . '/../includes/gp_symptom_fields.php'; ?>
+        <?php if (in_array($key, ['registration_number', 'prescription'], true) && !$doctorProfile): ?>
+            <?php if ($key === 'prescription'): ?><p>Verify your doctor profile before issuing prescriptions.</p><?php endif; ?>
+            <?php continue; ?>
+        <?php endif; ?>
         <?php if ($gp && $key === 'prescription') require __DIR__ . '/../includes/gp_medicine_fields.php'; ?>
         <?php if ($key === 'registration_number' && $doctorProfile): ?>
             <label>BMDC registration number (verified profile)
@@ -240,6 +306,12 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <?php workflowFieldInputs([$key => $field], $values); ?>
         <?php endif; ?>
     <?php endforeach; ?>
+    <?php if ($gp && $doctorProfile): ?>
+        <label class="gp-create-id">
+            <input type="checkbox" name="prescription_reviewed" value="yes" <?= $prescriptionReviewed ? 'checked' : '' ?>>
+            If issuing a prescription, I reviewed the patient, allergies, current medicines and all medication instructions.
+        </label>
+    <?php endif; ?>
     <button type="submit">Save record</button>
 </form>
 <?php if (!$gp): ?>
@@ -252,12 +324,15 @@ include __DIR__ . '/../includes/program_staff_header.php';
         <h3><?= programEscape($gp ? $record['doctor_name'] : $decisions[$record['decision']]) ?></h3>
         <p><?= programEscape($record['created_at']) ?></p>
         <dl>
-            <?php foreach ($fields as $key => [$label]): ?>
+            <?php foreach (($gp ? $fields + $safetyFields : $fields) as $key => [$label]): ?>
                 <?php if ($record[$key] !== null): ?>
                     <dt><?= programEscape($key === 'prescription' ? 'Prescription' : $label) ?></dt><dd><?= nl2br(programEscape($record[$key])) ?></dd>
                 <?php endif; ?>
             <?php endforeach; ?>
         </dl>
+        <?php if ($gp): ?>
+            <p><a href="gp_addendum.php?id=<?= (int) $record['id'] ?>">View or add a clinical correction</a></p>
+        <?php endif; ?>
         <?php if ($gp && $record['prescription'] !== null): ?>
             <a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open prescription</a>
         <?php endif; ?>

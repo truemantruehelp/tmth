@@ -2,21 +2,28 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/program_access.php';
 require_once __DIR__ . '/../includes/program_notifications.php';
+require_once __DIR__ . '/../includes/gp_clinical_safety.php';
 
 if (requireProgramAccess($pdo) !== 'gp') {
     http_response_code(403);
     exit('Doctor access is required.');
 }
+$doctorId = (int) $_SESSION['user_id'];
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 try {
     $stmt = $pdo->prepare(
         "SELECT encounter.request_id, encounter.doctor_id, encounter.patient_name, encounter.birth_date, encounter.doctor_name,
-                encounter.registration_number, encounter.prescription, encounter.created_at
+                encounter.registration_number, encounter.prescription, encounter.created_at,
+                safety.prescription_reviewed,
+                profile.verified_at IS NOT NULL AND profile.registration_number = encounter.registration_number AS verified
          FROM tmth_gp_encounters AS encounter
          JOIN tmth_program_requests AS request ON request.id = encounter.request_id
-         WHERE encounter.id = ? AND request.program = 'gp' AND encounter.prescription IS NOT NULL"
+         LEFT JOIN tmth_gp_encounter_safety AS safety ON safety.encounter_id = encounter.id
+         LEFT JOIN tmth_gp_doctor_profiles AS profile ON profile.user_id = encounter.doctor_id
+         WHERE encounter.id = ? AND encounter.doctor_id = ? AND request.program = 'gp'
+           AND encounter.prescription IS NOT NULL"
     );
-    $stmt->execute([$id ?: 0]);
+    $stmt->execute([$id ?: 0, $doctorId]);
     $record = $stmt->fetch(PDO::FETCH_ASSOC);
 } catch (PDOException $exception) {
     error_log('TMTH prescription unavailable');
@@ -27,56 +34,95 @@ if (!$record) {
     http_response_code(404);
     exit('Prescription not found.');
 }
-$canEmail = (int) $record['doctor_id'] === (int) $_SESSION['user_id']
-    && trim($record['registration_number'] ?? '') !== '';
-$emailStatus = '';
+$canEmail = (bool) $record['prescription_reviewed'] && (bool) $record['verified'];
 $emailError = '';
 $email = '';
+$deliveryCode = null;
 $_SESSION['gp_prescription_email_seed'] ??= bin2hex(random_bytes(32));
 $emailToken = hash_hmac('sha256', (string) $id, $_SESSION['gp_prescription_email_seed']);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!$canEmail || !hash_equals($emailToken, (string) filter_input(INPUT_POST, 'token'))) {
-        http_response_code(403);
-        exit('Email action unavailable. Reopen the saved prescription to continue.');
+try {
+    gpAudit($pdo, $doctorId, 'prescription_view', (int) $record['request_id'], $id);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!hash_equals($emailToken, (string) filter_input(INPUT_POST, 'token'))) {
+            http_response_code(403);
+            exit('This prescription cannot be shared. Reopen the saved prescription and check your verified profile.');
+        }
+
+        if (filter_input(INPUT_POST, 'action') === 'revoke') {
+            $pdo->beginTransaction();
+            $revoke = $pdo->prepare('DELETE FROM tmth_gp_prescription_shares WHERE encounter_id = ?');
+            $revoke->execute([$id]);
+            gpAudit($pdo, $doctorId, 'prescription_link_revoked', (int) $record['request_id'], $id);
+            $pdo->commit();
+            unset($_SESSION['gp_prescription_share_code']);
+            $_SESSION['gp_prescription_revoked'] = $id;
+            header('Location: program_prescription.php?id=' . $id . '#prescription-email', true, 303);
+            exit;
+        }
+        if (!$canEmail) {
+            http_response_code(403);
+            exit('A verified prescriber profile and a reviewed prescription are required to send a link.');
+        }
+
+        $email = trim((string) filter_input(INPUT_POST, 'email'));
+        if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || filter_input(INPUT_POST, 'consent') !== 'yes') {
+            http_response_code(422);
+            $emailError = 'Enter the confirmed patient email address and confirm consent.';
+        } else {
+            $token = bin2hex(random_bytes(32));
+            $code = strtoupper(bin2hex(random_bytes(6)));
+            $pdo->beginTransaction();
+            $profile = $pdo->prepare('SELECT 1 FROM tmth_gp_doctor_profiles
+                WHERE user_id = ? AND verified_at IS NOT NULL AND registration_number = ? FOR UPDATE');
+            $profile->execute([$doctorId, $record['registration_number']]);
+            if (!$profile->fetchColumn()) {
+                $pdo->rollBack();
+                http_response_code(403);
+                exit('The verified prescriber profile is no longer active.');
+            }
+            $share = $pdo->prepare('INSERT INTO tmth_gp_prescription_shares (encounter_id, token_hash, code_hash)
+                VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash),
+                code_hash = VALUES(code_hash), sent_at = CURRENT_TIMESTAMP, attempts = 0, used_at = NULL');
+            $share->execute([$id, hash('sha256', $token), hash('sha256', $code)]);
+            $link = 'https://tmth.online/gp-prescription-access.php?token=' . $token;
+            $sent = sendTmthEmail(tmthMailConfig(), $email, 'Your TMTH prescription link',
+                "Open this link within 48 hours and enter the access code your doctor gave you separately.\n\n" . $link);
+            if ($sent) {
+                gpAudit($pdo, $doctorId, 'prescription_link_sent', (int) $record['request_id'], $id);
+                $pdo->commit();
+                $_SESSION['gp_prescription_email_seed'] = bin2hex(random_bytes(32));
+                $_SESSION['gp_prescription_share_code'] = ['id' => $id, 'code' => $code];
+                header('Location: program_prescription.php?id=' . $id . '#prescription-email', true, 303);
+                exit;
+            }
+            $pdo->rollBack();
+            $emailError = 'The mail server did not confirm sending. Check before trying again.';
+        }
     }
 
-    $email = trim((string) filter_input(INPUT_POST, 'email'));
-    if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
-        || filter_input(INPUT_POST, 'consent') !== 'yes') {
-        http_response_code(422);
-        $emailError = 'Enter the confirmed patient email address and confirm consent.';
-    } else {
-        // Rotate the token before sending so a replay cannot send a second copy.
-        $_SESSION['gp_prescription_email_seed'] = bin2hex(random_bytes(32));
-        $body = implode("\n", [
-            'True Man True Help GP prescription',
-            '',
-            'Patient: ' . $record['patient_name'],
-            'Prescriber: ' . $record['doctor_name'],
-            'Registration number: ' . $record['registration_number'],
-            'Recorded on: ' . substr($record['created_at'], 0, 10),
-            '',
-            'Medication instructions',
-            $record['prescription'],
-            '',
-            'If this message was sent to you in error, please delete it and contact True Man True Help.',
-        ]);
-        $sent = sendTmthEmail(tmthMailConfig(), $email, 'Your TMTH GP prescription', $body);
-        $_SESSION['gp_prescription_email_result'] = ['id' => $id, 'sent' => $sent];
-        header('Location: program_prescription.php?id=' . $id . '#prescription-email', true, 303);
-        exit;
+    $shareLookup = $pdo->prepare('SELECT 1 FROM tmth_gp_prescription_shares WHERE encounter_id = ?
+        AND used_at IS NULL AND attempts < 5 AND sent_at >= CURRENT_TIMESTAMP - INTERVAL 48 HOUR');
+    $shareLookup->execute([$id]);
+    $hasLink = (bool) $shareLookup->fetchColumn();
+    $revoked = ($_SESSION['gp_prescription_revoked'] ?? null) === $id;
+    if ($revoked) {
+        unset($_SESSION['gp_prescription_revoked']);
     }
-}
 
-$result = $_SESSION['gp_prescription_email_result'] ?? null;
-if ($canEmail && ($result['id'] ?? null) === $id) {
-    unset($_SESSION['gp_prescription_email_result']);
-    if ($result['sent']) {
-        $emailStatus = 'The mail server accepted the prescription email.';
-    } else {
-        $emailError = 'The mail server did not confirm sending. Check before trying again.';
+    $result = $_SESSION['gp_prescription_share_code'] ?? null;
+    if ($canEmail && ($result['id'] ?? null) === $id) {
+        unset($_SESSION['gp_prescription_share_code']);
+        $deliveryCode = $result['code'];
     }
+} catch (PDOException $exception) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    error_log('TMTH GP prescription access unavailable');
+    http_response_code(503);
+    exit('Prescription access temporarily unavailable.');
 }
 ?>
 <!doctype html>
@@ -99,15 +145,21 @@ if ($canEmail && ($result['id'] ?? null) === $id) {
             <?php endif; ?>
         <?php endforeach; ?>
     </dl>
+    <?php if (!$record['prescription_reviewed']): ?><p>Historical prescription · recorded before verification and review controls.</p><?php endif; ?>
     <h2>Medication instructions</h2>
     <p><?= nl2br(programEscape($record['prescription'])) ?></p>
     <p>Prescriber signature __________________________________</p>
     <p class="screen-only"><a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Back to consultation history</a>
         · Use your browser’s Print command to print this prescription.</p>
-    <?php if ($canEmail): ?>
+    <?php if ($canEmail || $hasLink || $revoked): ?>
         <section class="screen-only prescription-email" id="prescription-email">
-            <h2>Email prescription</h2>
-            <?php if ($emailStatus): ?><p class="notice" role="status"><?= programEscape($emailStatus) ?></p><?php endif; ?>
+            <h2>Share a secure prescription link</h2>
+            <?php if ($revoked): ?><p class="notice" role="status">The previous link has been revoked.</p><?php endif; ?>
+            <?php if ($canEmail): ?>
+            <p>The link expires after 48 hours and can be opened once. Sending a new link replaces the previous one.</p>
+            <?php if ($deliveryCode): ?>
+                <p class="notice" role="status">The mail server accepted the link. Give the verified patient this access code separately, in person or by phone: <strong><?= programEscape($deliveryCode) ?></strong></p>
+            <?php endif; ?>
             <?php if ($emailError): ?><p class="notice error" role="alert"><?= programEscape($emailError) ?></p><?php endif; ?>
             <form class="workflow-form" method="post" action="program_prescription.php?id=<?= (int) $id ?>#prescription-email">
                 <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
@@ -116,10 +168,17 @@ if ($canEmail && ($result['id'] ?? null) === $id) {
                 </label>
                 <label class="email-consent">
                     <input type="checkbox" name="consent" value="yes" required>
-                    I checked the address with the patient, reviewed the prescription, and confirmed consent to email it.
+                    I confirmed the address with the patient and obtained consent to send a secure link.
                 </label>
-                <button type="submit">Send prescription email</button>
+                <button type="submit">Email secure link</button>
             </form>
+            <?php endif; ?>
+            <?php if ($hasLink): ?>
+                <form method="post" action="program_prescription.php?id=<?= (int) $id ?>#prescription-email">
+                    <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
+                    <button type="submit" name="action" value="revoke">Revoke active link</button>
+                </form>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
 </main>
