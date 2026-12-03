@@ -2,7 +2,7 @@
     <header>
         <p><strong>True Man True Help · TMTH GP Service</strong></p>
         <h1 id="referral-letter-title">Hospital referral letter / রেফারেল পত্র</h1>
-        <p>Referral #<?= (int) $referral['id'] ?> · <?= programEscape($referral['created_at']) ?></p>
+        <p>Referral #<?= (int) $referral['id'] ?> · <?= programEscape($referral['issued_at']) ?></p>
     </header>
     <?php if ($referral['status'] === 'cancelled'): ?>
         <p class="notice error"><strong>Cancelled referral / বাতিল করা হয়েছে</strong></p>
@@ -47,10 +47,11 @@
         </dl>
         <p lang="bn">যাওয়ার আগে ফোন করে পরীক্ষার সময় ও মোট মূল্য আবার জেনে নিন।</p>
     <?php endif; ?>
-    <p><strong>Referring GP / রেফারকারী চিকিৎসক</strong><br><?= programEscape($referral['doctor_name']) ?>
-        <?php if (!empty($referral['registration_number'])): ?>
-            <br>Registration number: <?= programEscape($referral['registration_number']) ?>
-        <?php endif; ?>
+    <p><strong>Referring GP / রেফারকারী চিকিৎসক</strong><br><?= programEscape($referral['professional_name']) ?>
+        <?php foreach (['qualifications', 'designation', 'issuer_specialty'] as $field): ?>
+            <?php if (!empty($referral[$field])): ?><br><?= programEscape($referral[$field]) ?><?php endif; ?>
+        <?php endforeach; ?>
+        <br>BMDC registration number: <?= programEscape($referral['registration_number']) ?>
     </p>
     <p>GP signature (if signed in person) __________________________________</p>
     <p lang="bn">এই চিঠি হাসপাতালে সঙ্গে নিন। হাসপাতালে অ্যাপয়েন্টমেন্ট বা ভর্তি আলাদাভাবে নিশ্চিত করুন।</p>

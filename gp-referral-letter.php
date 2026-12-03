@@ -27,11 +27,13 @@ if ($posted && $validToken) {
         $lock->execute([$tokenHash]);
         $status = $lock->fetchColumn();
         if ($status && $status !== 'cancelled') {
-            $lookup = $pdo->prepare('SELECT r.*, e.request_id, e.doctor_id, e.patient_name, e.doctor_name,
-                e.registration_number, s.code_hash
+            $lookup = $pdo->prepare('SELECT r.*, e.request_id, e.doctor_id, e.patient_name,
+                issuer.professional_name, issuer.registration_number, issuer.qualifications,
+                issuer.designation, issuer.specialty AS issuer_specialty, issuer.issued_at, s.code_hash
                 FROM tmth_gp_referral_letter_shares s
                 JOIN tmth_gp_government_referrals r ON r.id = s.referral_id
                 JOIN tmth_gp_encounters e ON e.id = r.encounter_id
+                JOIN tmth_gp_referral_letter_issuers issuer ON issuer.referral_id = r.id
                 WHERE s.token_hash = ? AND s.used_at IS NULL AND s.attempts < 5
                   AND s.sent_at >= CURRENT_TIMESTAMP - INTERVAL 48 HOUR FOR UPDATE');
             $lookup->execute([$tokenHash]);

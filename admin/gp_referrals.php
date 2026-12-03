@@ -68,8 +68,11 @@ try {
     }
 
     if ($referralId) {
-        $lookup = $pdo->prepare('SELECT r.*, e.request_id, e.patient_name, e.doctor_name, e.registration_number
+        $lookup = $pdo->prepare('SELECT r.*, e.request_id, e.patient_name,
+                issuer.professional_name, issuer.registration_number, issuer.qualifications,
+                issuer.designation, issuer.specialty AS issuer_specialty, issuer.issued_at
             FROM tmth_gp_government_referrals r JOIN tmth_gp_encounters e ON e.id = r.encounter_id
+            LEFT JOIN tmth_gp_referral_letter_issuers issuer ON issuer.referral_id = r.id
             WHERE r.id = ? AND e.doctor_id = ?');
         $lookup->execute([$referralId, $doctorId]);
         $referral = $lookup->fetch(PDO::FETCH_ASSOC);
@@ -85,11 +88,25 @@ try {
             http_response_code(403);
             exit('Refresh the page and try again.');
         }
-        if ($referral && filter_input(INPUT_POST, 'action') === 'share_letter') {
+        $action = filter_input(INPUT_POST, 'action');
+        if ($referral && $action === 'issue_letter') {
+            $pdo->beginTransaction();
+            $lock = $pdo->prepare('SELECT status FROM tmth_gp_government_referrals WHERE id = ? FOR UPDATE');
+            $lock->execute([$referralId]);
+            if ($lock->fetchColumn() !== 'cancelled'
+                && gpSaveReferralIssuer($pdo, $referralId, $doctorId, (int) $referral['request_id'], (int) $referral['encounter_id'])) {
+                $pdo->commit();
+                header('Location: gp_referrals.php?referral=' . $referralId, true, 303);
+                exit;
+            }
+            $pdo->rollBack();
+            http_response_code(422);
+            $letterError = 'A verified doctor profile is required to issue this letter. Cancelled referrals cannot be issued.';
+        } elseif ($referral && $action === 'share_letter') {
             $email = trim((string) filter_input(INPUT_POST, 'email'));
-            if ($referral['status'] === 'cancelled') {
+            if ($referral['status'] === 'cancelled' || !$referral['issued_at']) {
                 http_response_code(409);
-                exit('The referral has been cancelled.');
+                exit('Issue the letter with your verified profile before sending it.');
             }
             if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
                 || filter_input(INPUT_POST, 'consent') !== 'yes') {
@@ -221,6 +238,7 @@ try {
                 $createdId = (int) $pdo->lastInsertId();
                 if ($insert->rowCount() === 1) {
                     gpAudit($pdo, $doctorId, 'referral_created', (int) $visit['request_id'], $visitId);
+                    gpSaveReferralIssuer($pdo, $createdId, $doctorId, (int) $visit['request_id'], $visitId);
                 }
                 $pdo->commit();
                 header('Location: gp_referrals.php?referral=' . $createdId, true, 303);
@@ -267,7 +285,20 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <style media="print">.masthead, .skip-link { display: none; }</style>
 <?php if (!$referral): ?><h1>Government hospital referrals</h1><?php endif; ?>
 <?php if ($referral): ?>
-    <?php require __DIR__ . '/../includes/gp_referral_letter.php'; ?>
+    <?php if ($referral['issued_at']): ?>
+        <?php require __DIR__ . '/../includes/gp_referral_letter.php'; ?>
+    <?php else: ?>
+        <h1>Referral to <?= programEscape($referral['facility_name']) ?></h1>
+        <p><?= programEscape($referral['patient_name']) ?> · <?= programEscape($statuses[$referral['status']]) ?></p>
+        <?php if ($letterError): ?><p class="notice error" role="alert"><?= programEscape($letterError) ?></p><?php endif; ?>
+        <?php if ($referral['status'] !== 'cancelled'): ?>
+            <p>Verify your <a href="gp_doctors.php">doctor profile</a> before issuing the printable letter.</p>
+            <form method="post" class="screen-only">
+                <input type="hidden" name="token" value="<?= programEscape($token) ?>">
+                <button type="submit" name="action" value="issue_letter">Issue letter with my verified profile</button>
+            </form>
+        <?php endif; ?>
+    <?php endif; ?>
     <?php if (!empty($referral['diagnostic_verification'])): ?>
         <div class="screen-only">
             <?php if ($referral['diagnostic_specialist']): ?>
@@ -287,6 +318,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
                 <button name="status" value="cancelled">Cancel referral</button>
             </form>
         <?php endif; ?>
+        <?php if ($referral['issued_at']): ?>
         <section id="letter-delivery">
             <h2>Give the patient this referral letter</h2>
             <p>Use your browser’s Print command to print the letter or save it as a PDF.</p>
@@ -308,6 +340,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
                 </form>
             <?php endif; ?>
         </section>
+        <?php endif; ?>
         <p><a href="gp_referrals.php">All my referrals</a> · <a href="program_case.php?id=<?= (int) $referral['request_id'] ?>">Consultation history</a></p>
     </section>
 <?php else: ?>

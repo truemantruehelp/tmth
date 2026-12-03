@@ -1,0 +1,111 @@
+.gp-workspace {
+    --gp-text: #142c34;
+    --gp-muted: #3d5860;
+    --gp-line: #d5e4e4;
+    --gp-accent: #07594e;
+    --gp-tint: #edf7f4;
+    display: grid;
+    gap: clamp(1rem, 2vw, 1.65rem);
+    color: var(--gp-text);
+}
+
+.gp-workspace-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding: clamp(1.3rem, 4vw, 2.7rem);
+    border-radius: 1.25rem;
+    color: #fff;
+    background: linear-gradient(125deg, #102f3c, #154f4a 70%, #186652);
+}
+
+.gp-workspace-hero h1 { margin-bottom: .55rem; letter-spacing: -.045em; }
+.gp-workspace-date, .gp-workspace-profile { margin: 0; color: #d6eee8; font-size: .9rem; }
+.gp-workspace-date { margin-bottom: .55rem; }
+.gp-workspace-doctor { margin: 0 .25rem .3rem 0; font-size: 1.2rem; font-weight: 700; overflow-wrap: anywhere; }
+.gp-workspace-profile a { color: inherit; }
+.gp-primary-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .75rem 1rem;
+    border-radius: .55rem;
+    background: #dff8e9;
+    color: #103e36;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.gp-primary-action:hover { background: #fff; }
+.gp-quick-links, .gp-activity-grid { display: grid; gap: .75rem; }
+.gp-quick-links { grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+
+.gp-quick-links a, .gp-activity-card, .gp-visit-panel {
+    border: 1px solid var(--gp-line);
+    border-radius: .85rem;
+    background: #fff;
+    box-shadow: 0 .2rem .7rem #12364209;
+}
+
+.gp-quick-links a { display: grid; gap: .2rem; padding: .9rem 1rem; text-decoration: none; }
+.gp-quick-links strong { color: var(--gp-accent); }
+.gp-quick-links span, .gp-activity-note { color: var(--gp-muted); font-size: .9rem; }
+.gp-quick-links a:hover { border-color: var(--gp-accent); background: var(--gp-tint); }
+.gp-quick-links a:hover strong { text-decoration: underline; }
+.gp-activity h2 { margin-bottom: .7rem; letter-spacing: -.025em; }
+.gp-activity-grid { grid-template-columns: 2fr 3fr; }
+.gp-activity-card { padding: .9rem 1rem; }
+.gp-activity-card h3 { margin: 0 0 .6rem; font-size: .95rem; color: var(--gp-accent); }
+.gp-activity-card dl { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0; }
+.gp-activity-card dl div {
+    display: flex;
+    flex: 1 1 7.5rem;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    padding: .65rem .7rem;
+    border-radius: .5rem;
+    background: var(--gp-tint);
+}
+.gp-activity-card dt { font-size: .85rem; }
+.gp-activity-card dd { margin: 0 0 .15rem; font-size: 1.7rem; font-weight: 780; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.gp-activity-note { margin: .6rem 0 0; }
+
+.gp-visit-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .7rem;
+    padding: 1rem;
+}
+.gp-visit-header h2 { margin: 0; letter-spacing: -.025em; }
+.gp-period-picker { display: flex; padding: .25rem; gap: .25rem; border-radius: .65rem; background: var(--gp-tint); }
+.gp-period-picker a { padding: .35rem .7rem; border-radius: .45rem; text-decoration: none; font-size: .9rem; font-weight: 650; }
+.gp-period-picker a[aria-current] { background: var(--gp-accent); color: #fff; }
+.gp-empty { padding: 1.15rem 1rem; border-top: 1px solid var(--gp-line); }
+.gp-empty p { margin: 0 0 .35rem; }
+.gp-visit-list { margin: 0; padding: 0; list-style: none; }
+.gp-visit-list li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .65rem 1.2rem;
+    padding: .85rem 1rem;
+    border-top: 1px solid var(--gp-line);
+}
+.gp-visit-patient { display: flex; flex: 1 1 12rem; flex-direction: column; overflow-wrap: anywhere; }
+.gp-visit-patient > :not(strong), .gp-visit-followup { font-size: .9rem; }
+.gp-visit-followup { margin: 0; color: var(--gp-muted); }
+.gp-visit-followup time { font-weight: 700; }
+.gp-visit-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.gp-visit-actions a { padding: .35rem .6rem; border: 1px solid var(--gp-line); border-radius: .4rem; font-size: .875rem; text-decoration: none; }
+.gp-visit-actions a:hover { background: var(--gp-tint); text-decoration: underline; }
+.gp-older { padding: .8rem 1rem; margin: 0; border-top: 1px solid var(--gp-line); }
+
+@media (max-width: 44rem) {
+    .gp-activity-grid { grid-template-columns: 1fr; }
+    .gp-visit-actions { width: 100%; }
+}

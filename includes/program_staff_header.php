@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= programEscape($pageTitle) ?> | TMTH staff</title>
     <link rel="stylesheet" href="../assets/css/program-staff.css?v=gp3">
+    <?php if ($isDoctorDashboard ?? false): ?>
+        <link rel="stylesheet" href="../assets/css/gp-dashboard.css?v=1">
+    <?php endif; ?>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>

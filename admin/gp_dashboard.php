@@ -9,6 +9,7 @@ if ($access !== 'gp') {
 }
 $isProgrammeAdmin = false;
 $pageTitle = 'Doctor dashboard';
+$isDoctorDashboard = true;
 $doctorId = (int) $_SESSION['user_id'];
 $timezone = new DateTimeZone('Asia/Dhaka');
 $today = new DateTimeImmutable('today', $timezone);
@@ -19,9 +20,12 @@ $showMonth = filter_input(INPUT_GET, 'period') === 'month';
 $before = filter_input(INPUT_GET, 'before', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
 try {
-    $doctor = $pdo->prepare('SELECT name FROM users WHERE id = ?');
+    $doctor = $pdo->prepare('SELECT u.name, p.professional_name, p.registration_number, p.verified_at
+        FROM users u LEFT JOIN tmth_gp_doctor_profiles p ON p.user_id = u.id WHERE u.id = ?');
     $doctor->execute([$doctorId]);
-    $doctorName = (string) $doctor->fetchColumn();
+    $profile = $doctor->fetch(PDO::FETCH_ASSOC);
+    $doctorName = $profile['professional_name'] ?: $profile['name'];
+    $profileVerified = $profile['verified_at'] && trim($profile['registration_number'] ?? '') !== '';
     // A legacy unlinked consultation can be viewed by request, but cannot identify a unique patient.
     $stats = $pdo->prepare(
         'SELECT COUNT(CASE WHEN UNIX_TIMESTAMP(e.created_at) >= ? AND UNIX_TIMESTAMP(e.created_at) < ? THEN 1 END) AS today_visits,
@@ -63,75 +67,96 @@ try {
 
 include __DIR__ . '/../includes/program_staff_header.php';
 ?>
-<h1>Doctor dashboard</h1>
-<p><?= programEscape($doctorName) ?> · <?= $today->format('j F Y') ?> · Bangladesh time</p>
-
-<section class="doctor-actions" aria-label="Doctor tools">
-    <a class="doctor-primary" href="program_requests.php">Open GP appointments</a>
-    <a href="gp_patient.php">Find a patient by ID or barcode</a>
-    <a href="gp_doctors.php">Manage my doctor profile</a>
-    <a href="gp_referrals.php">Government hospital referrals</a>
-</section>
-
-<section aria-labelledby="doctor-activity">
-    <h2 id="doctor-activity">My activity</h2>
-    <dl class="doctor-metrics">
-        <?php foreach ([
-            'today_patients' => 'Patients today',
-            'today_visits' => 'Consultations today',
-            'month_patients' => 'Patients this month',
-            'month_visits' => 'Consultations this month',
-            'returning_patients' => 'Returning patients this month',
-        ] as $key => $label): ?>
-            <div><dt><?= $label ?></dt><dd><?= number_format((int) $totals[$key]) ?></dd></div>
-        <?php endforeach; ?>
-    </dl>
-    <p>Patient totals count each Patient ID once per period. A returning patient had an earlier consultation with you.</p>
-    <?php if ((int) $totals['unlinked_visits'] > 0): ?>
-        <p><?= number_format((int) $totals['unlinked_visits']) ?> consultation(s) this month have no Patient ID and are counted in consultation totals only.</p>
-    <?php endif; ?>
-</section>
-
-<section aria-labelledby="doctor-consultations">
-    <h2 id="doctor-consultations">My consultations</h2>
-    <nav class="pagination doctor-period" aria-label="Consultation period">
-        <a href="gp_dashboard.php" <?= $showMonth ? '' : 'aria-current="page"' ?>>Today</a>
-        <a href="gp_dashboard.php?period=month" <?= $showMonth ? 'aria-current="page"' : '' ?>>This month</a>
-    </nav>
-    <?php if (!$records): ?>
-        <p>No consultations to show for this period.</p>
-    <?php else: ?>
-        <div class="table-scroll">
-            <table>
-                <thead><tr><th scope="col">Patient</th><th scope="col">Consulted</th><th scope="col">Follow-up</th><th scope="col">Actions</th></tr></thead>
-                <tbody>
-                    <?php foreach (array_slice($records, 0, 20) as $record): ?>
-                        <?php $recordedAt = (new DateTimeImmutable('@' . $record['recorded_at']))->setTimezone($timezone); ?>
-                        <tr>
-                            <td>
-                                <?= programEscape($record['patient_name']) ?>
-                                <?php if ($record['patient_number']): ?>
-                                    <br><a href="gp_patient.php?patient=<?= programEscape($record['patient_number']) ?>"><?= programEscape($record['patient_number']) ?></a>
-                                <?php endif; ?>
-                            </td>
-                            <td><?= $recordedAt->format('j M, g:i a') ?></td>
-                            <td><?= programEscape($record['follow_up'] ?? '—') ?></td>
-                            <td>
-                                <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Consultation history</a>
-                                <?php if ($record['has_prescription']): ?>
-                                    <br><a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open prescription</a>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
+<div class="gp-workspace">
+    <header class="gp-workspace-hero">
+        <div>
+            <p class="gp-workspace-date"><time datetime="<?= $today->format('Y-m-d') ?>"><?= $today->format('l, j F Y') ?></time> · Bangladesh time</p>
+            <h1>Doctor dashboard</h1>
+            <p class="gp-workspace-doctor"><?= programEscape($doctorName) ?></p>
+            <?php if ($profileVerified): ?>
+                <p class="gp-workspace-profile">Verified profile · BMDC <?= programEscape($profile['registration_number']) ?></p>
+            <?php else: ?>
+                <p class="gp-workspace-profile"><a href="gp_doctors.php">Complete your profile for verification</a></p>
+            <?php endif; ?>
         </div>
-        <?php if (count($records) > 20): ?>
-            <a href="?<?= $showMonth ? 'period=month&amp;' : '' ?>before=<?= (int) $records[19]['id'] ?>">Older consultations</a>
+        <a class="gp-primary-action" href="program_requests.php">Open GP appointments <span aria-hidden="true">→</span></a>
+    </header>
+
+    <nav class="gp-quick-links" aria-label="Doctor tools">
+        <a href="gp_patient.php"><strong>Find a patient</strong><span>Search by Patient ID or barcode</span></a>
+        <a href="gp_referrals.php"><strong>Hospital referrals</strong><span>Open letters and track follow-ups</span></a>
+        <a href="gp_doctors.php"><strong>My doctor profile</strong><span>Manage professional and registration details</span></a>
+    </nav>
+
+    <section class="gp-activity" aria-labelledby="doctor-activity">
+        <h2 id="doctor-activity">My activity</h2>
+        <div class="gp-activity-grid">
+            <?php foreach ([
+                'Today' => ['today_patients' => 'Patients', 'today_visits' => 'Consultations'],
+                $today->format('F Y') => [
+                    'month_patients' => 'Patients', 'month_visits' => 'Consultations', 'returning_patients' => 'Returning patients',
+                ],
+            ] as $period => $metrics): ?>
+                <div class="gp-activity-card">
+                    <h3><?= programEscape($period) ?></h3>
+                    <dl>
+                        <?php foreach ($metrics as $key => $label): ?>
+                            <div><dt><?= $label ?></dt><dd><?= number_format((int) $totals[$key]) ?></dd></div>
+                        <?php endforeach; ?>
+                    </dl>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <p class="gp-activity-note">Patients are counted once per period by Patient ID. Returning patients have an earlier consultation with you.</p>
+        <?php if ((int) $totals['unlinked_visits'] > 0): ?>
+            <p class="gp-activity-note"><?= number_format((int) $totals['unlinked_visits']) ?> consultation(s) this month have no Patient ID and are counted in consultation totals only.</p>
         <?php endif; ?>
-    <?php endif; ?>
-</section>
+    </section>
+
+    <section class="gp-visit-panel" aria-labelledby="doctor-consultations" id="consultations">
+        <header class="gp-visit-header">
+            <h2 id="doctor-consultations">My consultations</h2>
+            <nav class="gp-period-picker" aria-label="Consultation period">
+                <a href="gp_dashboard.php#consultations" <?= $showMonth ? '' : 'aria-current="page"' ?>>Today</a>
+                <a href="gp_dashboard.php?period=month#consultations" <?= $showMonth ? 'aria-current="page"' : '' ?>>This month</a>
+            </nav>
+        </header>
+        <?php if (!$records): ?>
+            <div class="gp-empty">
+                <p>No consultations to show for this period.</p>
+                <a href="program_requests.php">Open GP appointments</a>
+            </div>
+        <?php else: ?>
+            <ul class="gp-visit-list">
+                <?php foreach (array_slice($records, 0, 20) as $record): ?>
+                    <?php $recordedAt = (new DateTimeImmutable('@' . $record['recorded_at']))->setTimezone($timezone); ?>
+                    <li>
+                        <div class="gp-visit-patient">
+                            <strong><?= programEscape($record['patient_name']) ?></strong>
+                            <span><?= $recordedAt->format('j M, g:i a') ?></span>
+                            <?php if ($record['patient_number']): ?>
+                                <a href="gp_patient.php?patient=<?= programEscape($record['patient_number']) ?>">Patient ID <?= programEscape($record['patient_number']) ?></a>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ($record['follow_up']): ?>
+                            <p class="gp-visit-followup">Follow-up <time datetime="<?= programEscape($record['follow_up']) ?>"><?= programEscape($record['follow_up']) ?></time></p>
+                        <?php endif; ?>
+                        <nav class="gp-visit-actions" aria-label="Actions for <?= programEscape($record['patient_name']) ?>">
+                            <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Consultation</a>
+                            <?php if ($record['has_prescription']): ?>
+                                <a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Prescription</a>
+                            <?php endif; ?>
+                            <a href="gp_referrals.php?visit=<?= (int) $record['id'] ?>">Hospital referral</a>
+                        </nav>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <?php if (count($records) > 20): ?>
+                <p class="gp-older"><a href="?<?= $showMonth ? 'period=month&amp;' : '' ?>before=<?= (int) $records[19]['id'] ?>#consultations">Older consultations</a></p>
+            <?php endif; ?>
+        <?php endif; ?>
+    </section>
+</div>
 </main>
 </body>
 </html>
