@@ -33,7 +33,10 @@ $diagnosticFields = [
     'diagnostic_district' => ['Diagnostic centre district', 80, false, 'text'],
     'diagnostic_quote_bdt' => ['Confirmed total for these tests (BDT)', 11, false, 'text'],
     'diagnostic_checked_on' => ['Date confirmed', 10, false, 'date'],
-    'diagnostic_contact' => ['Centre contact for fees and opening times', 180, false, 'text'],
+    'diagnostic_contact' => ['Centre phone for fees and opening times', 180, false, 'text'],
+    'diagnostic_email' => ['Public branch email', 254, false, 'email'],
+    'diagnostic_specialist' => ['Specialist name as listed by the centre', 150, false, 'text'],
+    'diagnostic_profile' => ['Official specialist profile or staff roster URL', 512, false, 'url'],
     'diagnostic_verification' => ['Government facility record or private licence reference and quote source', 255, false, 'text'],
 ];
 $_SESSION['gp_referral_token'] ??= bin2hex(random_bytes(32));
@@ -117,6 +120,15 @@ try {
                     || !workflowDate($diagnostic['diagnostic_checked_on']) || $diagnostic['diagnostic_checked_on'] > $today) {
                     throw new InvalidArgumentException('For a diagnostic referral, record the GP-ordered tests, exact branch, district, verification reference and date.');
                 }
+                if ($diagnostic['diagnostic_email'] !== null && !filter_var($diagnostic['diagnostic_email'], FILTER_VALIDATE_EMAIL)) {
+                    throw new InvalidArgumentException('Enter a valid public branch email address.');
+                }
+                $profileUrl = $diagnostic['diagnostic_profile'];
+                if ($profileUrl !== null && (!filter_var($profileUrl, FILTER_VALIDATE_URL)
+                    || strtolower((string) parse_url($profileUrl, PHP_URL_SCHEME)) !== 'https'
+                    || parse_url($profileUrl, PHP_URL_USER) !== null)) {
+                    throw new InvalidArgumentException('Use an HTTPS address for the official profile or staff roster.');
+                }
                 $quote = $diagnostic['diagnostic_quote_bdt'];
                 if ($quote !== null && !preg_match('/\A[0-9]{1,8}(?:\.[0-9]{1,2})?\z/', $quote)) {
                     throw new InvalidArgumentException('Enter the confirmed amount in taka using digits and up to two decimal places.');
@@ -156,8 +168,9 @@ try {
                 (encounter_id, submission_key, specialty, patient_district, facility_profile_id, facility_name,
                  facility_district, priority, reason, patient_instructions, follow_up_on, patient_logistics,
                  diagnostic_tests, diagnostic_centre, diagnostic_district, diagnostic_quote_bdt,
-                 diagnostic_checked_on, diagnostic_contact, diagnostic_verification)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 diagnostic_checked_on, diagnostic_contact, diagnostic_email, diagnostic_specialist, diagnostic_profile,
+                 diagnostic_verification)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
             $insert->execute([$visitId, $key, $specialty, $district, $facilityId, $facilityName,
                 $facilityDistrict, $priority, $input['reason'], $input['patient_instructions'], $input['follow_up_on'], $input['patient_logistics'], ...array_values($diagnostic)]);
@@ -227,7 +240,8 @@ include __DIR__ . '/../includes/program_staff_header.php';
                 'জেলা' => $referral['diagnostic_district'],
                 'যাচাই করা মোট খরচ' => $referral['diagnostic_quote_bdt'] === null
                     ? 'কেন্দ্রে ফোন করে মূল্য জেনে নিন' : '৳' . $referral['diagnostic_quote_bdt'],
-                'যোগাযোগ' => $referral['diagnostic_contact'],
+                'ফোন' => $referral['diagnostic_contact'],
+                'কেন্দ্রের ইমেইল' => $referral['diagnostic_email'],
                 'যাচাইয়ের তারিখ' => $referral['diagnostic_checked_on'],
             ] as $label => $value): ?>
                 <?php if ($value !== null): ?>
@@ -236,7 +250,15 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <?php endforeach; ?>
         </dl>
         <p lang="bn">যাওয়ার আগে ফোন করে পরীক্ষার সময় ও মোট মূল্য আবার জেনে নিন।</p>
-        <p class="screen-only">Verification reference: <?= programEscape($referral['diagnostic_verification']) ?></p>
+        <div class="screen-only">
+            <?php if ($referral['diagnostic_specialist']): ?>
+                <p>Listed specialist: <?= programEscape($referral['diagnostic_specialist']) ?></p>
+            <?php endif; ?>
+            <?php if ($referral['diagnostic_profile']): ?>
+                <p><a href="<?= programEscape($referral['diagnostic_profile']) ?>" target="_blank" rel="noopener noreferrer">Official specialist profile or staff roster</a></p>
+            <?php endif; ?>
+            <p>Verification reference: <?= programEscape($referral['diagnostic_verification']) ?></p>
+        </div>
     <?php endif; ?>
     <p>Referral #<?= (int) $referral['id'] ?> · <?= programEscape($referral['created_at']) ?></p>
     <p>This slip records the GP’s referral. Hospital appointment and acceptance are arranged separately.</p>
