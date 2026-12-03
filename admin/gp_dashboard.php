@@ -61,6 +61,21 @@ try {
     exit('Doctor dashboard temporarily unavailable.');
 }
 
+$feedback = null;
+try {
+    $feedbackStats = $pdo->prepare(
+        'SELECT COUNT(*) AS invited, COUNT(f.responded_at) AS responses, AVG(f.rating) AS average_rating,
+                COUNT(f.next_steps_clear) AS next_steps_answers, AVG(f.next_steps_clear) AS next_steps_rate
+         FROM tmth_gp_patient_feedback AS f
+         JOIN tmth_gp_encounters AS e ON e.id = f.encounter_id
+         WHERE e.doctor_id = ? AND UNIX_TIMESTAMP(f.invited_at) >= ? AND UNIX_TIMESTAMP(f.invited_at) < ?'
+    );
+    $feedbackStats->execute([$doctorId, ...$monthBounds]);
+    $feedback = $feedbackStats->fetch(PDO::FETCH_ASSOC);
+} catch (PDOException $exception) {
+    error_log('TMTH GP feedback totals unavailable');
+}
+
 include __DIR__ . '/../includes/program_staff_header.php';
 ?>
 <h1>Doctor dashboard</h1>
@@ -91,6 +106,27 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <?php endif; ?>
 </section>
 
+<section aria-labelledby="doctor-feedback">
+    <h2 id="doctor-feedback">Patient feedback</h2>
+    <?php if ($feedback === null): ?>
+        <p>Feedback totals are currently unavailable.</p>
+    <?php elseif ((int) $feedback['invited'] === 0): ?>
+        <p>No feedback invitations sent this month. Use a saved consultation to invite the patient.</p>
+    <?php else: ?>
+        <p>Results for invitations sent in <?= $month->format('F Y') ?>.</p>
+        <dl class="doctor-metrics">
+            <div><dt>Average visit rating</dt><dd><?= $feedback['average_rating'] === null ? '—' :
+                number_format((float) $feedback['average_rating'], 1) . ' / 5' ?></dd></div>
+            <div><dt>Ratings received</dt><dd><?= number_format((int) $feedback['responses']) ?></dd></div>
+            <div><dt>Response rate</dt><dd><?= number_format(100 * $feedback['responses'] / $feedback['invited']) ?>%</dd>
+                <small><?= number_format((int) $feedback['responses']) ?> of <?= number_format((int) $feedback['invited']) ?> invited consultations</small></div>
+            <div><dt>Next steps were clear</dt><dd><?= $feedback['next_steps_rate'] === null ? '—' :
+                number_format(100 * $feedback['next_steps_rate']) . '%' ?></dd>
+                <small><?= number_format((int) $feedback['next_steps_answers']) ?> answered</small></div>
+        </dl>
+    <?php endif; ?>
+</section>
+
 <section aria-labelledby="doctor-consultations">
     <h2 id="doctor-consultations">My consultations</h2>
     <nav class="pagination doctor-period" aria-label="Consultation period">
@@ -117,6 +153,9 @@ include __DIR__ . '/../includes/program_staff_header.php';
                             <td><?= programEscape($record['follow_up'] ?? '—') ?></td>
                             <td>
                                 <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Consultation history</a>
+                                <?php if ($feedback !== null): ?>
+                                    <br><a href="gp_feedback_invite.php?id=<?= (int) $record['id'] ?>">Request patient feedback</a>
+                                <?php endif; ?>
                                 <?php if ($record['has_prescription']): ?>
                                     <br><a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Print or email prescription</a>
                                 <?php endif; ?>
