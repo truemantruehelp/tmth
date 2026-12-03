@@ -12,9 +12,13 @@ $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, ['options' => ['min_ran
 $before = filter_input(INPUT_GET, 'before', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $_SESSION['gp_enrollment_token'] ??= bin2hex(random_bytes(32));
 $token = $_SESSION['gp_enrollment_token'];
+$_SESSION['gp_broadcast_nonce'] ??= bin2hex(random_bytes(32));
+$broadcastNonce = $_SESSION['gp_broadcast_nonce'];
 $error = '';
 $doctor = null;
-$notices = $directory = [];
+$notices = $directory = $broadcasts = [];
+$broadcastSent = $_SESSION['gp_broadcast_sent'] ?? false;
+unset($_SESSION['gp_broadcast_sent']);
 try {
     $base = "SELECT u.id, u.email, u.phone, u.status AS account_status, p.professional_name,
                     COALESCE(p.registration_number, a.requested_registration) AS registration_number, s.program,
@@ -75,9 +79,30 @@ try {
         $history->execute([$id]);
         $notices = $history->fetchAll(PDO::FETCH_ASSOC);
     } else {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!hash_equals($token, (string) filter_input(INPUT_POST, 'token'))
+                || !hash_equals($broadcastNonce, (string) filter_input(INPUT_POST, 'nonce'))
+                || filter_input(INPUT_POST, 'action') !== 'broadcast') {
+                http_response_code(403);
+                exit('Refresh this page and try again.');
+            }
+            $message = workflowFields(['message' => ['Message for all doctors', 1000, true]])['message'];
+            if (filter_input(INPUT_POST, 'confirm_broadcast') !== 'yes') {
+                throw new InvalidArgumentException('Confirm that this announcement is for all doctors.');
+            }
+            $publish = $pdo->prepare('INSERT INTO tmth_gp_doctor_broadcasts (admin_id, message) VALUES (?, ?)');
+            $publish->execute([$adminId, $message]);
+            unset($_SESSION['gp_broadcast_nonce']);
+            $_SESSION['gp_broadcast_sent'] = true;
+            header('Location: gp_enrollments.php#doctor-announcements', true, 303);
+            exit;
+        }
         $select = $pdo->prepare($base . ' AND u.id < ? ORDER BY u.id DESC LIMIT 51');
         $select->execute([$before ?: PHP_INT_MAX]);
         $directory = $select->fetchAll(PDO::FETCH_ASSOC);
+        $broadcasts = $pdo->query('SELECT message, created_at FROM tmth_gp_doctor_broadcasts
+            ORDER BY id DESC LIMIT 10')->fetchAll(PDO::FETCH_ASSOC);
+
     }
 } catch (InvalidArgumentException $exception) {
     if ($pdo->inTransaction()) $pdo->rollBack();
@@ -122,6 +147,28 @@ require __DIR__ . '/../includes/program_staff_header.php';
             <p><?= nl2br(programEscape($notice['message'])) ?></p></article>
     <?php endforeach; ?>
 <?php else: ?>
+    <section id="doctor-announcements" aria-labelledby="doctor-announcement-title">
+        <h2 id="doctor-announcement-title">Message all doctors</h2>
+        <p>Approved doctors and pending applicants can read this announcement after verifying in chat.</p>
+        <?php if ($broadcastSent): ?><p class="notice" role="status">Announcement published to the doctor chatbot.</p><?php endif; ?>
+        <form method="post" class="workflow-form">
+            <input type="hidden" name="token" value="<?= programEscape($token) ?>">
+            <input type="hidden" name="nonce" value="<?= programEscape($broadcastNonce) ?>">
+            <label>Announcement<textarea name="message" maxlength="1000" required></textarea></label>
+            <label class="gp-create-id"><input type="checkbox" name="confirm_broadcast" value="yes" required> Publish to all doctor accounts in the audience.</label>
+            <button name="action" value="broadcast">Publish to all doctors</button>
+        </form>
+        <?php if ($broadcasts): ?>
+            <details>
+                <summary>Recent announcements</summary>
+                <?php foreach ($broadcasts as $announcement): ?>
+                    <article class="workflow-record"><strong><?= programEscape($announcement['created_at']) ?></strong>
+                        <p><?= nl2br(programEscape($announcement['message'])) ?></p></article>
+                <?php endforeach; ?>
+            </details>
+        <?php endif; ?>
+    </section>
+    <h2>Message an individual doctor</h2>
     <?php if (!$directory): ?><p>No doctors to show.</p><?php endif; ?>
     <ul>
         <?php foreach (array_slice($directory, 0, 50) as $person): ?>

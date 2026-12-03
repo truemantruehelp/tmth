@@ -14,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['tmth_chat_token'])
 
 $action = (string) filter_input(INPUT_POST, 'action');
 $reply = ['message' => 'Choose a doctor service.'];
+if ($action === 'status') $reply['message'] = 'Your doctor account is shown below.';
 try {
     if ($action === 'register' || $action === 'lookup') {
         if (!gpChatRate($pdo, 'ip:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 15)) {
@@ -106,7 +107,7 @@ try {
             throw new InvalidArgumentException('Verify your doctor account again.');
         }
         $userId = $verified['user'];
-        $lookup = $pdo->prepare("SELECT p.*, a.status AS enrollment, u.status AS account_status,
+        $lookup = $pdo->prepare("SELECT p.*, a.status AS enrollment, u.status AS account_status, u.created_at AS account_created_at,
                 EXISTS (SELECT 1 FROM tmth_program_staff s WHERE s.user_id = u.id AND s.program = 'gp') AS gp
             FROM tmth_gp_doctor_profiles p JOIN users u ON u.id = p.user_id
             LEFT JOIN tmth_gp_enrollments a ON a.user_id = u.id
@@ -170,8 +171,23 @@ try {
         $pending = $pdo->prepare('SELECT proposed_fields FROM tmth_gp_doctor_profile_requests WHERE user_id = ?');
         $pending->execute([$userId]);
         $request = $pending->fetchColumn();
-        $notices = $pdo->prepare('SELECT message, created_at FROM tmth_gp_doctor_notices WHERE user_id = ? ORDER BY id DESC LIMIT 50');
-        $notices->execute([$userId]);
+        $noticePage = $action === 'status'
+            ? (filter_input(INPUT_POST, 'notice_page', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1000000]]) ?: 0)
+            : 0;
+        $notices = $pdo->prepare("SELECT message, created_at, audience FROM (
+            SELECT id, message, created_at, 'private' AS audience FROM tmth_gp_doctor_notices WHERE user_id = ?
+            UNION ALL
+            SELECT id, message, created_at, 'all' AS audience FROM tmth_gp_doctor_broadcasts
+            WHERE ? = 1 AND created_at >= ?
+        ) AS inbox ORDER BY created_at DESC, id DESC, audience LIMIT 51 OFFSET ?");
+        $broadcastAudience = $doctor['enrollment'] === 'pending'
+            || ($doctor['account_status'] === 'active' && (bool) $doctor['gp'] && $doctor['enrollment'] !== 'declined');
+        $notices->bindValue(1, $userId, PDO::PARAM_INT);
+        $notices->bindValue(2, (int) $broadcastAudience, PDO::PARAM_INT);
+        $notices->bindValue(3, $doctor['account_created_at']);
+        $notices->bindValue(4, $noticePage * 50, PDO::PARAM_INT);
+        $notices->execute();
+        $inbox = $notices->fetchAll(PDO::FETCH_ASSOC);
         $certificates = $pdo->prepare('SELECT certificate_id, service_role, served_from, served_until
             FROM tmth_gp_service_certificates WHERE doctor_id = ? ORDER BY id DESC LIMIT 50');
         $certificates->execute([$userId]);
@@ -183,7 +199,8 @@ try {
             'canPassword' => $approved && $doctor['enrollment'] === 'approved',
             'profile' => $approved ? array_intersect_key(($request ? json_decode($request, true, 512, JSON_THROW_ON_ERROR) : []) + $doctor, $editable) : null,
             'profilePending' => $request !== false,
-            'notices' => $notices->fetchAll(PDO::FETCH_ASSOC), 'certificates' => $certificates->fetchAll(PDO::FETCH_ASSOC),
+            'notices' => array_slice($inbox, 0, 50), 'noticePage' => $noticePage, 'moreNotices' => count($inbox) > 50,
+            'certificates' => $certificates->fetchAll(PDO::FETCH_ASSOC),
         ];
         $pdo->commit();
     }

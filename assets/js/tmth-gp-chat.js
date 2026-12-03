@@ -96,7 +96,35 @@
         panel.append(text('h3', 'Messages from TMTH'));
         if (!account.notices.length) panel.append(text('p', 'No messages yet.'));
         for (const item of account.notices) {
-            panel.append(text('p', item.created_at + ' · ' + item.message));
+            const audience = item.audience === 'all' ? 'All doctors' : 'Private message';
+            panel.append(text('p', audience + ' · ' + item.created_at + ' · ' + item.message));
+        }
+        const pages = [
+            [account.noticePage > 0, 'Newer messages', account.noticePage - 1],
+            [account.moreNotices, 'Older messages', account.noticePage + 1],
+        ];
+        for (const [available, label, page] of pages) {
+            if (!available) continue;
+            const button = text('button', label);
+            button.type = 'button';
+            button.className = 'btn btn-outline-secondary me-2 mb-2';
+            button.addEventListener('click', async () => {
+                const sequence = generation;
+                const body = new FormData();
+                body.set('notice_page', page);
+                button.disabled = true;
+                try {
+                    const reply = await request('status', body);
+                    if (sequence !== generation) return;
+                    if (reply.error) panel.append(text('p', reply.error));
+                    else showAccount(reply);
+                } catch {
+                    if (sequence === generation) panel.append(text('p', 'Messages could not be loaded.'));
+                } finally {
+                    button.disabled = false;
+                }
+            });
+            panel.append(button);
         }
         panel.append(text('h3', 'Service certificates'));
         if (!account.certificates.length) panel.append(text('p', 'No service certificates issued yet.'));
