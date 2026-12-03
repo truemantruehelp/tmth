@@ -258,6 +258,9 @@ include __DIR__ . '/../includes/program_staff_header.php';
                 <?php endif; ?>
             <?php endforeach; ?>
         </dl>
+        <?php if ($gp && (int) $record['doctor_id'] === (int) $_SESSION['user_id']): ?>
+            <p><a href="gp_feedback_invite.php?id=<?= (int) $record['id'] ?>">Request patient feedback</a></p>
+        <?php endif; ?>
         <?php if ($gp && $record['prescription'] !== null): ?>
             <a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open prescription</a>
         <?php endif; ?>
