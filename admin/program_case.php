@@ -331,6 +331,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <?php endforeach; ?>
         </dl>
         <?php if ($gp): ?>
+            <p><a href="gp_followups.php?visit=<?= (int) $record['id'] ?>">Follow-up or diagnostic results</a></p>
             <p><a href="gp_referrals.php?visit=<?= (int) $record['id'] ?>">Government hospital referral</a></p>
             <p><a href="gp_addendum.php?id=<?= (int) $record['id'] ?>">View or add a clinical correction</a></p>
         <?php endif; ?>

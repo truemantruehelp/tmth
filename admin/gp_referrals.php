@@ -4,6 +4,8 @@ require_once __DIR__ . '/../includes/program_access.php';
 require_once __DIR__ . '/../includes/program_workflow.php';
 require_once __DIR__ . '/../includes/gp_clinical_safety.php';
 require_once __DIR__ . '/../includes/gp_referral_directory.php';
+require_once __DIR__ . '/../includes/gp_followup.php';
+require_once __DIR__ . '/../includes/program_notifications.php';
 
 $access = requireProgramAccess($pdo);
 if ($access !== 'gp') {
@@ -49,6 +51,8 @@ $visit = null;
 $referral = null;
 $values = [];
 $error = '';
+$letterError = '';
+$letterCode = null;
 
 try {
     if ($visitId) {
@@ -65,8 +69,11 @@ try {
     }
 
     if ($referralId) {
-        $lookup = $pdo->prepare('SELECT r.*, e.request_id, e.patient_name, e.doctor_name
+        $lookup = $pdo->prepare('SELECT r.*, e.request_id, e.patient_name,
+                issuer.professional_name, issuer.registration_number, issuer.qualifications,
+                issuer.designation, issuer.specialty AS issuer_specialty, issuer.issued_at
             FROM tmth_gp_government_referrals r JOIN tmth_gp_encounters e ON e.id = r.encounter_id
+            LEFT JOIN tmth_gp_referral_letter_issuers issuer ON issuer.referral_id = r.id
             WHERE r.id = ? AND e.doctor_id = ?');
         $lookup->execute([$referralId, $doctorId]);
         $referral = $lookup->fetch(PDO::FETCH_ASSOC);
@@ -82,9 +89,63 @@ try {
             http_response_code(403);
             exit('Refresh the page and try again.');
         }
-        if ($referral) {
+        $action = filter_input(INPUT_POST, 'action');
+        if ($referral && $action === 'issue_letter') {
+            $pdo->beginTransaction();
+            $lock = $pdo->prepare('SELECT status FROM tmth_gp_government_referrals WHERE id = ? FOR UPDATE');
+            $lock->execute([$referralId]);
+            if ($lock->fetchColumn() !== 'cancelled'
+                && gpSaveReferralIssuer($pdo, $referralId, $doctorId, (int) $referral['request_id'], (int) $referral['encounter_id'])) {
+                $pdo->commit();
+                header('Location: gp_referrals.php?referral=' . $referralId, true, 303);
+                exit;
+            }
+            $pdo->rollBack();
+            http_response_code(422);
+            $letterError = 'A verified doctor profile is required to issue this letter. Cancelled referrals cannot be issued.';
+        } elseif ($referral && $action === 'share_letter') {
+            $email = trim((string) filter_input(INPUT_POST, 'email'));
+            if ($referral['status'] === 'cancelled' || !$referral['issued_at']) {
+                http_response_code(409);
+                exit('Issue the letter with your verified profile before sending it.');
+            }
+            if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+                || filter_input(INPUT_POST, 'consent') !== 'yes') {
+                http_response_code(422);
+                $letterError = 'Check the patient email address and confirm consent.';
+            } else {
+                $pdo->beginTransaction();
+                $lock = $pdo->prepare('SELECT status FROM tmth_gp_government_referrals WHERE id = ? FOR UPDATE');
+                $lock->execute([$referralId]);
+                if ($lock->fetchColumn() === 'cancelled') {
+                    $pdo->rollBack();
+                    http_response_code(409);
+                    exit('The referral has been cancelled.');
+                }
+
+                $shareToken = bin2hex(random_bytes(32));
+                $code = strtoupper(bin2hex(random_bytes(6)));
+                $share = $pdo->prepare('INSERT INTO tmth_gp_referral_letter_shares (referral_id, token_hash, code_hash)
+                    VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash),
+                    code_hash = VALUES(code_hash), sent_at = CURRENT_TIMESTAMP, attempts = 0, used_at = NULL');
+                $share->execute([$referralId, hash('sha256', $shareToken), hash('sha256', $code)]);
+                $link = 'https://tmth.online/gp-referral-letter.php?token=' . $shareToken;
+                $sent = sendTmthEmail(tmthMailConfig(), $email, 'Your TMTH hospital referral letter',
+                    "Open your private referral letter within 48 hours. Enter the access code your GP gave you separately.\n\n" . $link);
+                if ($sent) {
+                    gpAudit($pdo, $doctorId, 'referral_letter_sent', (int) $referral['request_id'], (int) $referral['encounter_id']);
+                    $pdo->commit();
+                    $_SESSION['gp_referral_letter_code'] = ['referral' => $referralId, 'code' => $code];
+                    $_SESSION['gp_referral_token'] = bin2hex(random_bytes(32));
+                    header('Location: gp_referrals.php?referral=' . $referralId . '#letter-delivery', true, 303);
+                    exit;
+                }
+                $pdo->rollBack();
+                $letterError = 'The mail server did not confirm sending. Check before trying again.';
+            }
+        } elseif ($referral) {
             $status = (string) filter_input(INPUT_POST, 'status');
-            if (!in_array($status, ['completed', 'cancelled'], true)) {
+            if ($status !== 'cancelled') {
                 http_response_code(422);
                 exit('Choose a valid referral status.');
             }
@@ -99,97 +160,110 @@ try {
             header('Location: gp_referrals.php?referral=' . $referralId, true, 303);
             exit;
         }
-        if (!$visit) {
-            http_response_code(404);
-            exit('Consultation not found.');
-        }
-        try {
-            $nonce = (string) filter_input(INPUT_POST, 'nonce');
-            if (!preg_match('/\A[a-f0-9]{32}\z/', $nonce)) {
-                http_response_code(403);
-                exit('Refresh the page and try again.');
+        if (!$referral) {
+            if (!$visit) {
+                http_response_code(404);
+                exit('Consultation not found.');
             }
-            foreach ($fields + $diagnosticFields as $name => $field) {
-                $values[$name] = (string) filter_input(INPUT_POST, $name);
-            }
-            $input = workflowFields($fields, $values);
-            $diagnostic = workflowFields($diagnosticFields, $values);
-            if (array_filter($diagnostic, static fn (?string $value): bool => $value !== null)) {
-                if (!$diagnostic['diagnostic_tests'] || !$diagnostic['diagnostic_centre'] || !$diagnostic['diagnostic_district']
-                    || !$diagnostic['diagnostic_checked_on'] || !$diagnostic['diagnostic_verification']
-                    || !workflowDate($diagnostic['diagnostic_checked_on']) || $diagnostic['diagnostic_checked_on'] > $today) {
-                    throw new InvalidArgumentException('For a diagnostic referral, record the GP-ordered tests, exact branch, district, verification reference and date.');
+            try {
+                $nonce = (string) filter_input(INPUT_POST, 'nonce');
+                if (!preg_match('/\A[a-f0-9]{32}\z/', $nonce)) {
+                    http_response_code(403);
+                    exit('Refresh the page and try again.');
                 }
-                if ($diagnostic['diagnostic_email'] !== null && !filter_var($diagnostic['diagnostic_email'], FILTER_VALIDATE_EMAIL)) {
-                    throw new InvalidArgumentException('Enter a valid public branch email address.');
+                foreach ($fields + $diagnosticFields as $name => $field) {
+                    $values[$name] = (string) filter_input(INPUT_POST, $name);
                 }
-                $profileUrl = $diagnostic['diagnostic_profile'];
-                if ($profileUrl !== null && (!filter_var($profileUrl, FILTER_VALIDATE_URL)
-                    || strtolower((string) parse_url($profileUrl, PHP_URL_SCHEME)) !== 'https'
-                    || parse_url($profileUrl, PHP_URL_USER) !== null)) {
-                    throw new InvalidArgumentException('Use an HTTPS address for the official profile or staff roster.');
+                $input = workflowFields($fields, $values);
+                $diagnostic = workflowFields($diagnosticFields, $values);
+                if (array_filter($diagnostic, static fn (?string $value): bool => $value !== null)) {
+                    if (!$diagnostic['diagnostic_tests'] || !$diagnostic['diagnostic_centre'] || !$diagnostic['diagnostic_district']
+                        || !$diagnostic['diagnostic_checked_on'] || !$diagnostic['diagnostic_verification']
+                        || !workflowDate($diagnostic['diagnostic_checked_on']) || $diagnostic['diagnostic_checked_on'] > $today) {
+                        throw new InvalidArgumentException('For a diagnostic referral, record the GP-ordered tests, exact branch, district, verification reference and date.');
+                    }
+                    if ($diagnostic['diagnostic_email'] !== null && !filter_var($diagnostic['diagnostic_email'], FILTER_VALIDATE_EMAIL)) {
+                        throw new InvalidArgumentException('Enter a valid public branch email address.');
+                    }
+                    $profileUrl = $diagnostic['diagnostic_profile'];
+                    if ($profileUrl !== null && (!filter_var($profileUrl, FILTER_VALIDATE_URL)
+                        || strtolower((string) parse_url($profileUrl, PHP_URL_SCHEME)) !== 'https'
+                        || parse_url($profileUrl, PHP_URL_USER) !== null)) {
+                        throw new InvalidArgumentException('Use an HTTPS address for the official profile or staff roster.');
+                    }
+                    $quote = $diagnostic['diagnostic_quote_bdt'];
+                    if ($quote !== null && !preg_match('/\A[0-9]{1,8}(?:\.[0-9]{1,2})?\z/', $quote)) {
+                        throw new InvalidArgumentException('Enter the confirmed amount in taka using digits and up to two decimal places.');
+                    }
                 }
-                $quote = $diagnostic['diagnostic_quote_bdt'];
-                if ($quote !== null && !preg_match('/\A[0-9]{1,8}(?:\.[0-9]{1,2})?\z/', $quote)) {
-                    throw new InvalidArgumentException('Enter the confirmed amount in taka using digits and up to two decimal places.');
+                if (!workflowDate($input['follow_up_on']) || $input['follow_up_on'] < $today) {
+                    throw new InvalidArgumentException('Choose today or a future date for follow-up.');
                 }
-            }
-            if (!workflowDate($input['follow_up_on']) || $input['follow_up_on'] < $today) {
-                throw new InvalidArgumentException('Choose today or a future date for follow-up.');
-            }
-            if (!isset($specialties[$specialty], $priorities[$priority]) || !preg_match('/\A[^\x00-\x1f]{1,80}\z/u', $district)) {
-                throw new InvalidArgumentException('Choose the specialty, priority and patient district.');
-            }
-            $facilityId = filter_input(INPUT_POST, 'facility_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
-            if ($facilityId) {
-                $matches = $priority === 'immediate' ? [] : gpReferralMatches($facilities, $specialty, $district);
-                if (!isset($matches[$facilityId])) {
-                    throw new InvalidArgumentException('Choose a listed facility for this search or enter one you verified.');
+                if (!isset($specialties[$specialty], $priorities[$priority]) || !preg_match('/\A[^\x00-\x1f]{1,80}\z/u', $district)) {
+                    throw new InvalidArgumentException('Choose the specialty, priority and patient district.');
                 }
-                [$facilityName, $facilityDistrict] = $matches[$facilityId];
-            } else {
-                if (filter_input(INPUT_POST, 'facility_id') !== 'manual') {
-                    throw new InvalidArgumentException('Select a facility.');
+                $facilityId = filter_input(INPUT_POST, 'facility_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+                if ($facilityId) {
+                    $matches = $priority === 'immediate' ? [] : gpReferralMatches($facilities, $specialty, $district);
+                    if (!isset($matches[$facilityId])) {
+                        throw new InvalidArgumentException('Choose a listed facility for this search or enter one you verified.');
+                    }
+                    [$facilityName, $facilityDistrict] = $matches[$facilityId];
+                } else {
+                    if (filter_input(INPUT_POST, 'facility_id') !== 'manual') {
+                        throw new InvalidArgumentException('Select a facility.');
+                    }
+                    $manual = workflowFields([
+                        'facility_name' => ['Government hospital name', 180, true, 'text'],
+                        'facility_district' => ['Government hospital district', 80, true, 'text'],
+                    ]);
+                    $facilityName = $manual['facility_name'];
+                    $facilityDistrict = $manual['facility_district'];
                 }
-                $manual = workflowFields([
-                    'facility_name' => ['Government hospital name', 180, true, 'text'],
-                    'facility_district' => ['Government hospital district', 80, true, 'text'],
-                ]);
-                $facilityName = $manual['facility_name'];
-                $facilityDistrict = $manual['facility_district'];
-            }
-            if (filter_input(INPUT_POST, 'confirmed') !== 'yes') {
-                throw new InvalidArgumentException('Confirm that you checked the receiving service and discussed the referral.');
-            }
+                if (filter_input(INPUT_POST, 'confirmed') !== 'yes') {
+                    throw new InvalidArgumentException('Confirm that you checked the receiving service and discussed the referral.');
+                }
 
-            $key = hash_hmac('sha256', $visitId . ':' . $nonce, $token);
-            $pdo->beginTransaction();
-            $insert = $pdo->prepare('INSERT INTO tmth_gp_government_referrals
-                (encounter_id, submission_key, specialty, patient_district, facility_profile_id, facility_name,
-                 facility_district, priority, reason, patient_instructions, follow_up_on, patient_logistics,
-                 diagnostic_tests, diagnostic_centre, diagnostic_district, diagnostic_quote_bdt,
-                 diagnostic_checked_on, diagnostic_contact, diagnostic_email, diagnostic_specialist, diagnostic_profile,
-                 diagnostic_verification)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
-            $insert->execute([$visitId, $key, $specialty, $district, $facilityId, $facilityName,
-                $facilityDistrict, $priority, $input['reason'], $input['patient_instructions'], $input['follow_up_on'], $input['patient_logistics'], ...array_values($diagnostic)]);
-            $createdId = (int) $pdo->lastInsertId();
-            if ($insert->rowCount() === 1) {
-                gpAudit($pdo, $doctorId, 'referral_created', (int) $visit['request_id'], $visitId);
+                $key = hash_hmac('sha256', $visitId . ':' . $nonce, $token);
+                $pdo->beginTransaction();
+                $insert = $pdo->prepare('INSERT INTO tmth_gp_government_referrals
+                    (encounter_id, submission_key, specialty, patient_district, facility_profile_id, facility_name,
+                     facility_district, priority, reason, patient_instructions, follow_up_on, patient_logistics,
+                     diagnostic_tests, diagnostic_centre, diagnostic_district, diagnostic_quote_bdt,
+                     diagnostic_checked_on, diagnostic_contact, diagnostic_email, diagnostic_specialist, diagnostic_profile,
+                     diagnostic_verification)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
+                $insert->execute([$visitId, $key, $specialty, $district, $facilityId, $facilityName,
+                    $facilityDistrict, $priority, $input['reason'], $input['patient_instructions'], $input['follow_up_on'], $input['patient_logistics'], ...array_values($diagnostic)]);
+                $createdId = (int) $pdo->lastInsertId();
+                if ($insert->rowCount() === 1) {
+                    gpAudit($pdo, $doctorId, 'referral_created', (int) $visit['request_id'], $visitId);
+                    gpCreateFollowup($pdo, $visitId, $createdId, $doctorId, $input['follow_up_on'], $diagnostic['diagnostic_tests']);
+                    gpSaveReferralIssuer($pdo, $createdId, $doctorId, (int) $visit['request_id'], $visitId);
+                }
+                $pdo->commit();
+                header('Location: gp_referrals.php?referral=' . $createdId, true, 303);
+                exit;
+            } catch (InvalidArgumentException $exception) {
+                http_response_code(422);
+                $error = $exception->getMessage();
             }
-            $pdo->commit();
-            header('Location: gp_referrals.php?referral=' . $createdId, true, 303);
-            exit;
-        } catch (InvalidArgumentException $exception) {
-            http_response_code(422);
-            $error = $exception->getMessage();
         }
     }
 
+    $delivery = $_SESSION['gp_referral_letter_code'] ?? null;
+    if ($referral && ($delivery['referral'] ?? null) === $referralId) {
+        if ($referral['status'] !== 'cancelled') {
+            $letterCode = $delivery['code'];
+        }
+        unset($_SESSION['gp_referral_letter_code']);
+    }
+
     if (!$referral) {
-        $list = $pdo->prepare('SELECT r.id, r.facility_name, r.status, r.follow_up_on, e.patient_name
+        $list = $pdo->prepare('SELECT r.id, r.facility_name, r.status, COALESCE(f.due_on, r.follow_up_on) AS current_due_on, e.patient_name
             FROM tmth_gp_government_referrals r JOIN tmth_gp_encounters e ON e.id = r.encounter_id
+            LEFT JOIN tmth_gp_followups f ON f.referral_id = r.id
             WHERE e.doctor_id = ? AND r.id < ?' . ($visit ? ' AND e.id = ?' : '') . ' ORDER BY r.id DESC LIMIT 51');
         $parameters = [$doctorId, $older ?: PHP_INT_MAX];
         if ($visit) {
@@ -212,44 +286,23 @@ $ready = $visit && isset($specialties[$specialty], $priorities[$priority]) && pr
 include __DIR__ . '/../includes/program_staff_header.php';
 ?>
 <style media="print">.masthead, .skip-link { display: none; }</style>
-<h1><?= $referral ? 'Government hospital referral' : 'Government hospital referrals' ?></h1>
+<?php if (!$referral): ?><h1>Government hospital referrals</h1><?php endif; ?>
 <?php if ($referral): ?>
-    <dl>
-        <?php foreach ([
-            'Patient / রোগী' => $referral['patient_name'], 'Referring GP' => $referral['doctor_name'],
-            'Government hospital / সরকারি হাসপাতাল' => $referral['facility_name'],
-            'Hospital district / জেলা' => $referral['facility_district'],
-            'Specialty' => $specialties[$referral['specialty']],
-            'Priority' => $priorities[$referral['priority']], 'Referral reason' => $referral['reason'],
-            'Next steps / করণীয়' => $referral['patient_instructions'],
-            'Follow-up / ফলোআপ' => $referral['follow_up_on'], 'Status' => $statuses[$referral['status']],
-        ] as $label => $value): ?>
-            <dt><?= programEscape($label) ?></dt><dd><?= nl2br(programEscape($value)) ?></dd>
-        <?php endforeach; ?>
-    </dl>
-    <?php if ($referral['patient_logistics']): ?>
-        <h2 lang="bn">সঙ্গে যা নেবেন ও কোথায় যোগাযোগ করবেন</h2>
-        <p><?= nl2br(programEscape($referral['patient_logistics'])) ?></p>
+    <?php if ($referral['issued_at']): ?>
+        <?php require __DIR__ . '/../includes/gp_referral_letter.php'; ?>
+    <?php else: ?>
+        <h1>Referral to <?= programEscape($referral['facility_name']) ?></h1>
+        <p><?= programEscape($referral['patient_name']) ?> · <?= programEscape($statuses[$referral['status']]) ?></p>
+        <?php if ($letterError): ?><p class="notice error" role="alert"><?= programEscape($letterError) ?></p><?php endif; ?>
+        <?php if ($referral['status'] !== 'cancelled'): ?>
+            <p>Verify your <a href="gp_doctors.php">doctor profile</a> before issuing the printable letter.</p>
+            <form method="post" class="screen-only">
+                <input type="hidden" name="token" value="<?= programEscape($token) ?>">
+                <button type="submit" name="action" value="issue_letter">Issue letter with my verified profile</button>
+            </form>
+        <?php endif; ?>
     <?php endif; ?>
-    <?php if ($referral['diagnostic_tests']): ?>
-        <h2 lang="bn">পরীক্ষা কোথায় করবেন</h2>
-        <dl>
-            <?php foreach ([
-                'পরীক্ষা' => $referral['diagnostic_tests'],
-                'কেন্দ্র ও শাখা' => $referral['diagnostic_centre'],
-                'জেলা' => $referral['diagnostic_district'],
-                'যাচাই করা মোট খরচ' => $referral['diagnostic_quote_bdt'] === null
-                    ? 'কেন্দ্রে ফোন করে মূল্য জেনে নিন' : '৳' . $referral['diagnostic_quote_bdt'],
-                'ফোন' => $referral['diagnostic_contact'],
-                'কেন্দ্রের ইমেইল' => $referral['diagnostic_email'],
-                'যাচাইয়ের তারিখ' => $referral['diagnostic_checked_on'],
-            ] as $label => $value): ?>
-                <?php if ($value !== null): ?>
-                    <dt lang="bn"><?= programEscape($label) ?></dt><dd><?= nl2br(programEscape($value)) ?></dd>
-                <?php endif; ?>
-            <?php endforeach; ?>
-        </dl>
-        <p lang="bn">যাওয়ার আগে ফোন করে পরীক্ষার সময় ও মোট মূল্য আবার জেনে নিন।</p>
+    <?php if (!empty($referral['diagnostic_verification'])): ?>
         <div class="screen-only">
             <?php if ($referral['diagnostic_specialist']): ?>
                 <p>Listed specialist: <?= programEscape($referral['diagnostic_specialist']) ?></p>
@@ -260,17 +313,37 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <p>Verification reference: <?= programEscape($referral['diagnostic_verification']) ?></p>
         </div>
     <?php endif; ?>
-    <p>Referral #<?= (int) $referral['id'] ?> · <?= programEscape($referral['created_at']) ?></p>
-    <p>This slip records the GP’s referral. Hospital appointment and acceptance are arranged separately.</p>
     <section class="screen-only">
         <?php if ($referral['status'] === 'pending'): ?>
             <form method="post">
                 <input type="hidden" name="token" value="<?= programEscape($token) ?>">
-                <button name="status" value="completed">Mark follow-up completed</button>
                 <button name="status" value="cancelled">Cancel referral</button>
             </form>
         <?php endif; ?>
-        <p>Use your browser’s Print command to print or save the referral slip.</p>
+        <?php if ($referral['issued_at']): ?>
+        <section id="letter-delivery">
+            <h2>Give the patient this referral letter</h2>
+            <p>Use your browser’s Print command to print the letter or save it as a PDF.</p>
+            <?php if ($referral['status'] !== 'cancelled'): ?>
+                <?php if ($letterError): ?><p class="notice error" role="alert"><?= programEscape($letterError) ?></p><?php endif; ?>
+                <?php if ($letterCode): ?>
+                    <p class="notice" role="status">The mail server accepted the link. Give the patient this access code separately, in person or by phone: <strong><?= programEscape($letterCode) ?></strong></p>
+                <?php endif; ?>
+                <form method="post" action="?referral=<?= (int) $referralId ?>#letter-delivery" class="workflow-form">
+                    <input type="hidden" name="token" value="<?= programEscape($token) ?>">
+                    <input type="hidden" name="action" value="share_letter">
+                    <label>Patient email address <input name="email" type="email" maxlength="254" required></label>
+                    <label class="gp-create-id">
+                        <input name="consent" type="checkbox" value="yes" required>
+                        I confirmed the address with the patient and obtained consent to share this letter.
+                    </label>
+                    <button type="submit">Email secure letter link</button>
+                    <p>Each link works once and expires after 48 hours. Sending a new link replaces the old one.</p>
+                </form>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
+        <p><a href="gp_followups.php?referral=<?= (int) $referralId ?>">Open referral follow-up</a></p>
         <p><a href="gp_referrals.php">All my referrals</a> · <a href="program_case.php?id=<?= (int) $referral['request_id'] ?>">Consultation history</a></p>
     </section>
 <?php else: ?>
@@ -306,12 +379,12 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <?php elseif (!$matches): ?>
                 <p>No match in the starter directory. Check the DGHS registry and enter the facility you verify.</p>
             <?php endif; ?>
-            <p><a href="<?= GP_DGHS_REGISTRY ?>" target="_blank" rel="noopener noreferrer">Search the official DGHS facility registry</a></p>
+
             <?php if ($error): ?><p class="notice error" role="alert"><?= programEscape($error) ?></p><?php endif; ?>
             <form method="post" action="?<?= programEscape($filters) ?>" class="workflow-form">
                 <input type="hidden" name="token" value="<?= programEscape($token) ?>">
                 <input type="hidden" name="nonce" value="<?= programEscape($nonce) ?>">
-                <label>Receiving government facility
+                <label>Select the hospital in TMTH
                     <select name="facility_id" required>
                         <option value="">Choose a facility</option>
                         <?php foreach ($matches as $id => [$name, $location, $service]): ?>
@@ -320,13 +393,15 @@ include __DIR__ . '/../includes/program_staff_header.php';
                         <option value="manual">Enter a government facility I verified</option>
                     </select>
                 </label>
-                <?php if ($matches): ?>
+                <details>
+                    <summary>Check official DGHS sources (opens in a new tab)</summary>
                     <ul>
                         <?php foreach ($matches as $id => [$name]): ?>
                             <li><a href="<?= GP_DGHS_REGISTRY ?>/facilities/<?= $id ?>/profile?tab=at-a-glance" target="_blank" rel="noopener noreferrer"><?= programEscape($name) ?> · DGHS profile</a></li>
                         <?php endforeach; ?>
+                        <li><a href="<?= GP_DGHS_REGISTRY ?>" target="_blank" rel="noopener noreferrer">Search the official DGHS facility registry</a></li>
                     </ul>
-                <?php endif; ?>
+                </details>
                 <fieldset>
                     <legend>For a facility you verified outside the shortlist</legend>
                     <label>Government hospital name <input name="facility_name" maxlength="180"></label>
@@ -347,7 +422,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
                     <input type="checkbox" name="confirmed" value="yes" required>
                     I confirmed the receiving service and discussed the referral and next steps with the patient.
                 </label>
-                <button type="submit">Save referral and open printable slip</button>
+                <button type="submit">Save referral and open TMTH letter</button>
             </form>
         <?php endif; ?>
     <?php endif; ?>
@@ -362,8 +437,8 @@ include __DIR__ . '/../includes/program_staff_header.php';
                         <tr>
                             <td><a href="?referral=<?= (int) $item['id'] ?>"><?= programEscape($item['patient_name']) ?></a></td>
                             <td><?= programEscape($item['facility_name']) ?></td>
-                            <td><?= programEscape($item['follow_up_on']) ?></td>
-                            <td><?= $item['status'] === 'pending' && $item['follow_up_on'] < $today ? 'Overdue' : $statuses[$item['status']] ?></td>
+                            <td><?= programEscape($item['current_due_on']) ?></td>
+                            <td><?= $item['status'] === 'pending' && $item['current_due_on'] < $today ? 'Overdue' : $statuses[$item['status']] ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
