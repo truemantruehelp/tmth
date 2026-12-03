@@ -84,7 +84,8 @@ include __DIR__ . '/../includes/program_staff_header.php';
 
     <nav class="gp-quick-links" aria-label="Doctor tools">
         <a href="gp_patient.php"><strong>Find a patient</strong><span>Search by Patient ID or barcode</span></a>
-        <a href="gp_referrals.php"><strong>Hospital referrals</strong><span>Open letters and track follow-ups</span></a>
+        <a href="gp_referrals.php"><strong>Hospital referrals</strong><span>Find facilities and open referral letters</span></a>
+        <a href="gp_followups.php"><strong>Patient follow-ups</strong><span>Review reports, deadlines and handovers</span></a>
         <a href="gp_doctors.php"><strong>My doctor profile</strong><span>Manage professional and registration details</span></a>
     </nav>
 
@@ -147,6 +148,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
                                 <a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Prescription</a>
                             <?php endif; ?>
                             <a href="gp_referrals.php?visit=<?= (int) $record['id'] ?>">Hospital referral</a>
+                            <a href="gp_followups.php?visit=<?= (int) $record['id'] ?>">Follow-up</a>
                         </nav>
                     </li>
                 <?php endforeach; ?>

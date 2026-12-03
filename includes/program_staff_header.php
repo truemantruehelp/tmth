@@ -6,7 +6,7 @@
     <title><?= programEscape($pageTitle) ?> | TMTH staff</title>
     <link rel="stylesheet" href="../assets/css/program-staff.css?v=gp3">
     <?php if ($isDoctorDashboard ?? false): ?>
-        <link rel="stylesheet" href="../assets/css/gp-dashboard.css?v=1">
+        <link rel="stylesheet" href="../assets/css/gp-dashboard.css?v=2">
     <?php endif; ?>
 </head>
 <body>

@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/program_access.php';
 require_once __DIR__ . '/../includes/program_workflow.php';
 require_once __DIR__ . '/../includes/gp_clinical_safety.php';
 require_once __DIR__ . '/../includes/gp_referral_directory.php';
+require_once __DIR__ . '/../includes/gp_followup.php';
 require_once __DIR__ . '/../includes/program_notifications.php';
 
 $access = requireProgramAccess($pdo);
@@ -144,7 +145,7 @@ try {
             }
         } elseif ($referral) {
             $status = (string) filter_input(INPUT_POST, 'status');
-            if (!in_array($status, ['completed', 'cancelled'], true)) {
+            if ($status !== 'cancelled') {
                 http_response_code(422);
                 exit('Choose a valid referral status.');
             }
@@ -238,6 +239,7 @@ try {
                 $createdId = (int) $pdo->lastInsertId();
                 if ($insert->rowCount() === 1) {
                     gpAudit($pdo, $doctorId, 'referral_created', (int) $visit['request_id'], $visitId);
+                    gpCreateFollowup($pdo, $visitId, $createdId, $doctorId, $input['follow_up_on'], $diagnostic['diagnostic_tests']);
                     gpSaveReferralIssuer($pdo, $createdId, $doctorId, (int) $visit['request_id'], $visitId);
                 }
                 $pdo->commit();
@@ -259,8 +261,9 @@ try {
     }
 
     if (!$referral) {
-        $list = $pdo->prepare('SELECT r.id, r.facility_name, r.status, r.follow_up_on, e.patient_name
+        $list = $pdo->prepare('SELECT r.id, r.facility_name, r.status, COALESCE(f.due_on, r.follow_up_on) AS current_due_on, e.patient_name
             FROM tmth_gp_government_referrals r JOIN tmth_gp_encounters e ON e.id = r.encounter_id
+            LEFT JOIN tmth_gp_followups f ON f.referral_id = r.id
             WHERE e.doctor_id = ? AND r.id < ?' . ($visit ? ' AND e.id = ?' : '') . ' ORDER BY r.id DESC LIMIT 51');
         $parameters = [$doctorId, $older ?: PHP_INT_MAX];
         if ($visit) {
@@ -314,7 +317,6 @@ include __DIR__ . '/../includes/program_staff_header.php';
         <?php if ($referral['status'] === 'pending'): ?>
             <form method="post">
                 <input type="hidden" name="token" value="<?= programEscape($token) ?>">
-                <button name="status" value="completed">Mark follow-up completed</button>
                 <button name="status" value="cancelled">Cancel referral</button>
             </form>
         <?php endif; ?>
@@ -341,6 +343,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <?php endif; ?>
         </section>
         <?php endif; ?>
+        <p><a href="gp_followups.php?referral=<?= (int) $referralId ?>">Open referral follow-up</a></p>
         <p><a href="gp_referrals.php">All my referrals</a> · <a href="program_case.php?id=<?= (int) $referral['request_id'] ?>">Consultation history</a></p>
     </section>
 <?php else: ?>
@@ -434,8 +437,8 @@ include __DIR__ . '/../includes/program_staff_header.php';
                         <tr>
                             <td><a href="?referral=<?= (int) $item['id'] ?>"><?= programEscape($item['patient_name']) ?></a></td>
                             <td><?= programEscape($item['facility_name']) ?></td>
-                            <td><?= programEscape($item['follow_up_on']) ?></td>
-                            <td><?= $item['status'] === 'pending' && $item['follow_up_on'] < $today ? 'Overdue' : $statuses[$item['status']] ?></td>
+                            <td><?= programEscape($item['current_due_on']) ?></td>
+                            <td><?= $item['status'] === 'pending' && $item['current_due_on'] < $today ? 'Overdue' : $statuses[$item['status']] ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
