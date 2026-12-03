@@ -25,6 +25,16 @@ $fields = [
     'reason' => ['GP assessment and reason for referral', 4000, true, 'textarea'],
     'patient_instructions' => ['Next steps for the patient (Bangla or English)', 4000, true, 'textarea'],
     'follow_up_on' => ['Follow-up due date', 10, true, 'date'],
+    'patient_logistics' => ['What to bring, cost enquiry contact or backup hospital', 2000, false, 'textarea'],
+];
+$diagnosticFields = [
+    'diagnostic_tests' => ['Exact test or tests requested by the GP', 1000, false, 'textarea'],
+    'diagnostic_centre' => ['Diagnostic centre and branch', 180, false, 'text'],
+    'diagnostic_district' => ['Diagnostic centre district', 80, false, 'text'],
+    'diagnostic_quote_bdt' => ['Confirmed total for these tests (BDT)', 11, false, 'text'],
+    'diagnostic_checked_on' => ['Date confirmed', 10, false, 'date'],
+    'diagnostic_contact' => ['Centre contact for fees and opening times', 180, false, 'text'],
+    'diagnostic_verification' => ['Government facility record or private licence reference and quote source', 255, false, 'text'],
 ];
 $_SESSION['gp_referral_token'] ??= bin2hex(random_bytes(32));
 $token = $_SESSION['gp_referral_token'];
@@ -96,10 +106,22 @@ try {
                 http_response_code(403);
                 exit('Refresh the page and try again.');
             }
-            foreach ($fields as $name => $field) {
+            foreach ($fields + $diagnosticFields as $name => $field) {
                 $values[$name] = (string) filter_input(INPUT_POST, $name);
             }
             $input = workflowFields($fields, $values);
+            $diagnostic = workflowFields($diagnosticFields, $values);
+            if (array_filter($diagnostic, static fn (?string $value): bool => $value !== null)) {
+                if (!$diagnostic['diagnostic_tests'] || !$diagnostic['diagnostic_centre'] || !$diagnostic['diagnostic_district']
+                    || !$diagnostic['diagnostic_checked_on'] || !$diagnostic['diagnostic_verification']
+                    || !workflowDate($diagnostic['diagnostic_checked_on']) || $diagnostic['diagnostic_checked_on'] > $today) {
+                    throw new InvalidArgumentException('For a diagnostic referral, record the GP-ordered tests, exact branch, district, verification reference and date.');
+                }
+                $quote = $diagnostic['diagnostic_quote_bdt'];
+                if ($quote !== null && !preg_match('/\A[0-9]{1,8}(?:\.[0-9]{1,2})?\z/', $quote)) {
+                    throw new InvalidArgumentException('Enter the confirmed amount in taka using digits and up to two decimal places.');
+                }
+            }
             if (!workflowDate($input['follow_up_on']) || $input['follow_up_on'] < $today) {
                 throw new InvalidArgumentException('Choose today or a future date for follow-up.');
             }
@@ -132,11 +154,13 @@ try {
             $pdo->beginTransaction();
             $insert = $pdo->prepare('INSERT INTO tmth_gp_government_referrals
                 (encounter_id, submission_key, specialty, patient_district, facility_profile_id, facility_name,
-                 facility_district, priority, reason, patient_instructions, follow_up_on)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 facility_district, priority, reason, patient_instructions, follow_up_on, patient_logistics,
+                 diagnostic_tests, diagnostic_centre, diagnostic_district, diagnostic_quote_bdt,
+                 diagnostic_checked_on, diagnostic_contact, diagnostic_verification)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
             $insert->execute([$visitId, $key, $specialty, $district, $facilityId, $facilityName,
-                $facilityDistrict, $priority, $input['reason'], $input['patient_instructions'], $input['follow_up_on']]);
+                $facilityDistrict, $priority, $input['reason'], $input['patient_instructions'], $input['follow_up_on'], $input['patient_logistics'], ...array_values($diagnostic)]);
             $createdId = (int) $pdo->lastInsertId();
             if ($insert->rowCount() === 1) {
                 gpAudit($pdo, $doctorId, 'referral_created', (int) $visit['request_id'], $visitId);
@@ -190,6 +214,30 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <dt><?= programEscape($label) ?></dt><dd><?= nl2br(programEscape($value)) ?></dd>
         <?php endforeach; ?>
     </dl>
+    <?php if ($referral['patient_logistics']): ?>
+        <h2 lang="bn">সঙ্গে যা নেবেন ও কোথায় যোগাযোগ করবেন</h2>
+        <p><?= nl2br(programEscape($referral['patient_logistics'])) ?></p>
+    <?php endif; ?>
+    <?php if ($referral['diagnostic_tests']): ?>
+        <h2 lang="bn">পরীক্ষা কোথায় করবেন</h2>
+        <dl>
+            <?php foreach ([
+                'পরীক্ষা' => $referral['diagnostic_tests'],
+                'কেন্দ্র ও শাখা' => $referral['diagnostic_centre'],
+                'জেলা' => $referral['diagnostic_district'],
+                'যাচাই করা মোট খরচ' => $referral['diagnostic_quote_bdt'] === null
+                    ? 'কেন্দ্রে ফোন করে মূল্য জেনে নিন' : '৳' . $referral['diagnostic_quote_bdt'],
+                'যোগাযোগ' => $referral['diagnostic_contact'],
+                'যাচাইয়ের তারিখ' => $referral['diagnostic_checked_on'],
+            ] as $label => $value): ?>
+                <?php if ($value !== null): ?>
+                    <dt lang="bn"><?= programEscape($label) ?></dt><dd><?= nl2br(programEscape($value)) ?></dd>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </dl>
+        <p lang="bn">যাওয়ার আগে ফোন করে পরীক্ষার সময় ও মোট মূল্য আবার জেনে নিন।</p>
+        <p class="screen-only">Verification reference: <?= programEscape($referral['diagnostic_verification']) ?></p>
+    <?php endif; ?>
     <p>Referral #<?= (int) $referral['id'] ?> · <?= programEscape($referral['created_at']) ?></p>
     <p>This slip records the GP’s referral. Hospital appointment and acceptance are arranged separately.</p>
     <section class="screen-only">
@@ -263,6 +311,16 @@ include __DIR__ . '/../includes/program_staff_header.php';
                     <label>Hospital district <input name="facility_district" maxlength="80"></label>
                 </fieldset>
                 <?php workflowFieldInputs($fields, $values); ?>
+                <fieldset>
+                    <legend>Diagnostic tests and cost (optional)</legend>
+                    <p>Record only the tests you ordered. Check the exact centre and branch before giving the patient a price.</p>
+                    <ul>
+                        <li><a href="https://hospital.narayanganj.gov.bd/pages/static-pages/6995a67a35ce18e1c0791591" target="_blank" rel="noopener noreferrer">Narayanganj 300 Bed Hospital citizen charter</a></li>
+                        <li><a href="<?= GP_DGHS_REGISTRY ?>/facilities/31/profile?tab=at-a-glance" target="_blank" rel="noopener noreferrer">Dhaka Medical College Hospital registry profile</a></li>
+                        <li><a href="<?= GP_DGHS_REGISTRY ?>" target="_blank" rel="noopener noreferrer">Search other facilities in the official DGHS registry</a></li>
+                    </ul>
+                    <?php workflowFieldInputs($diagnosticFields, $values); ?>
+                </fieldset>
                 <label class="gp-create-id">
                     <input type="checkbox" name="confirmed" value="yes" required>
                     I confirmed the receiving service and discussed the referral and next steps with the patient.
