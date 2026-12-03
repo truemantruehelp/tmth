@@ -7,8 +7,16 @@ $staffDestination = ['programs' => 'admin/program_requests.php', 'accounting' =>
 
 function tmthLoginDestination(PDO $pdo, ?string $staffDestination): string
 {
+    if ($staffDestination === 'admin/program_requests.php') {
+        $destination = programLoginDestination($pdo);
+        return $destination === 'admin/gp_dashboard.php' ? $destination : $staffDestination;
+    }
     if ($staffDestination !== null || isAdmin()) {
         return $staffDestination ?? 'admin/index.php';
+    }
+    $destination = programLoginDestination($pdo);
+    if ($destination === 'admin/gp_dashboard.php') {
+        return $destination;
     }
     try {
         if (accountingAccess($pdo) === 'accountant') {
@@ -17,7 +25,7 @@ function tmthLoginDestination(PDO $pdo, ?string $staffDestination): string
     } catch (PDOException $exception) {
         error_log('TMTH accounting access lookup unavailable');
     }
-    return programLoginDestination($pdo);
+    return $destination;
 }
 $page_title = "Login";
 

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= programEscape($pageTitle) ?> | TMTH staff</title>
-    <link rel="stylesheet" href="../assets/css/program-staff.css?v=gp2">
+    <link rel="stylesheet" href="../assets/css/program-staff.css?v=gp3">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -12,6 +12,9 @@
     <div class="wrap">
         <strong>True Man True Help</strong>
         <nav aria-label="Staff navigation">
+            <?php if (($access ?? null) === 'gp'): ?>
+                <a href="gp_dashboard.php">Doctor dashboard</a>
+            <?php endif; ?>
             <a href="program_requests.php">Requests</a>
             <?php if (($access ?? null) === 'gp'): ?>
                 <a href="gp_patient.php">Patient lookup</a>

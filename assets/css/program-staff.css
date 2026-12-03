@@ -73,3 +73,27 @@ dd { margin: 0 0 .7rem; overflow-wrap: anywhere; }
     body[data-print-card] .masthead, body[data-print-card] .skip-link { display: none !important; }
     body[data-print-card] .gp-id-panel { border: 0; background: white; }
 }
+
+.doctor-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1.25rem 2rem; }
+.doctor-actions a, .doctor-period a {
+    display: inline-block;
+    padding: .55rem .85rem;
+    border: 1px solid #b9d5cc;
+    border-radius: .45rem;
+}
+.doctor-actions .doctor-primary, .doctor-period [aria-current="page"] {
+    background: #006452;
+    border-color: #006452;
+    color: white;
+}
+.doctor-metrics {
+    display: grid;
+    gap: .75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+}
+.doctor-metrics div { padding: .85rem; border-radius: .55rem; background: #edf5f3; }
+.doctor-metrics dd { margin: .25rem 0 0; font-size: 1.8rem; font-weight: 700; }
+.doctor-period { margin-bottom: 1rem; }
+.prescription-email { margin-top: 2rem; }
+.prescription-email .email-consent { display: flex; align-items: center; gap: .6rem; }
+.prescription-email input[type="checkbox"] { min-height: auto; }

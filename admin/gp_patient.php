@@ -75,7 +75,7 @@ require '../includes/program_staff_header.php';
                 <?php endforeach; ?>
             </dl>
             <?php if ($record['prescription'] !== null): ?>
-                <a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open printable prescription</a>
+                <a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open prescription</a>
             <?php endif; ?>
         </article>
     <?php endforeach; ?>

@@ -28,9 +28,11 @@ function programLoginDestination(PDO $pdo): string
     }
 
     try {
-        if (programAccess($pdo) !== null) {
-            return 'admin/program_requests.php';
-        }
+        return match (programAccess($pdo)) {
+            'gp' => 'admin/gp_dashboard.php',
+            'training' => 'admin/program_requests.php',
+            default => 'dashboard.php',
+        };
     } catch (PDOException $exception) {
         error_log('TMTH programme access lookup unavailable');
     }
