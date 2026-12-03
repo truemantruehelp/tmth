@@ -289,6 +289,11 @@ endif;
                 <button type="button" data-chat-question="Show my donation history">My donation history</button>
                 <?php endif; ?>
             </div>
+            <div class="tmth-chat-prompts" role="group" aria-label="Doctor services">
+                <button type="button" data-gp-service="register"><?= $embedded ? 'চিকিৎসক নিবন্ধন' : 'Doctor registration' ?></button>
+                <button type="button" data-gp-service="lookup"><?= $embedded ? 'চিকিৎসকের আবেদনের অবস্থা' : 'Doctor status, profile and certificates' ?></button>
+            </div>
+            <section id="tmth-gp-service" aria-label="Private doctor services" hidden></section>
             <div id="tmth-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
             <form id="tmth-chat-form" method="post">
                 <input type="hidden" name="token" value="<?= programEscape($token) ?>">
@@ -302,5 +307,6 @@ endif;
         </div>
     </div>
 </main>
-<script src="assets/js/tmth-chat.js" defer></script>
+<script src="assets/js/tmth-gp-chat.js?v=2" defer></script>
+<script src="assets/js/tmth-chat.js?v=gp1" defer></script>
 <?php if ($embedded): ?></body></html><?php else: include 'includes/footer.php'; endif; ?>

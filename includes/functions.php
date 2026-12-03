@@ -85,6 +85,20 @@ function loginUserWithEmailOrPhone($login, $password) {
     $stmt->execute([$login, $login]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
     
+    if (!$user && preg_match('/\A[^\p{C}]{1,60}\z/u', $login)) {
+        try {
+            $stmt = $pdo->prepare("SELECT u.* FROM users u
+                JOIN tmth_gp_doctor_profiles p ON p.user_id = u.id
+                JOIN tmth_program_staff s ON s.user_id = u.id AND s.program = 'gp'
+                WHERE p.registration_number = ? AND p.verified_at IS NOT NULL
+                  AND u.role = 'user' AND COALESCE(u.is_guest, 0) = 0");
+            $stmt->execute([strtoupper($login)]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
+        } catch (PDOException $exception) {
+            if ($exception->getCode() !== '42S02') throw $exception;
+        }
+    }
+
     if ($user && ($user['status'] ?? '') === 'active' && password_verify($password, $user['password'])) {
         session_regenerate_id(true);
         $_SESSION['password_authenticated'] = true;

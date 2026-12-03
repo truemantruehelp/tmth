@@ -47,6 +47,10 @@
         if (send.disabled) return;
         const question = input.value.trim();
         if (!question) return;
+        if (window.tmthDoctorChat?.handle(question)) {
+            input.value = '';
+            return;
+        }
         const body = new FormData(form);
         addMessage(bangla ? 'আপনি' : 'You', /password|passcode|\botp\b|পাসওয়ার্ড|ওটিপি/i.test(question) ? 'Account access question' : question);
         input.value = '';
