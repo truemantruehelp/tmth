@@ -20,13 +20,15 @@ function gpFindPatient(PDO $pdo, string $number): ?array
     return $statement->fetch(PDO::FETCH_ASSOC) ?: null;
 }
 
-function gpLinkPatient(PDO $pdo, int $requestId, array $data, string $number, bool $register, string $phone): void
+function gpLinkPatient(PDO $pdo, int $requestId, array $data, string $number, bool $register, string $phone, bool $knownPatient): void
 {
     // Caller holds the request lock and saves the consultation in the same transaction.
     $patient = gpPatientForRequest($pdo, $requestId);
     if ($patient) {
-        if ($register || ($number !== '' && $patient['patient_number'] !== $number)) {
-            throw new InvalidArgumentException('This request already has a patient. Reload before continuing.');
+        if ($register || ((!$knownPatient || $number !== '') && $patient['patient_number'] !== $number)
+            || !hash_equals(trim($patient['full_name']), trim($data['patient_name']))
+            || ($patient['birth_date'] && $patient['birth_date'] !== $data['birth_date'])) {
+            throw new InvalidArgumentException('Enter the linked Patient ID and confirm the patient name and recorded date of birth.');
         }
         return;
     }

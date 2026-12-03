@@ -2,6 +2,7 @@
 require_once '../includes/config.php';
 require_once '../includes/program_access.php';
 require_once '../includes/gp_patients.php';
+require_once '../includes/gp_clinical_safety.php';
 
 $access = requireProgramAccess($pdo);
 if ($access !== 'gp') {
@@ -18,17 +19,29 @@ $records = [];
 $error = '';
 try {
     if ($number !== '') {
-        $patient = gpPatientNumber($number) ? gpFindPatient($pdo, $number) : null;
+        $doctorId = (int) $_SESSION['user_id'];
+        if (gpPatientNumber($number)) {
+            $profile = $pdo->prepare('SELECT patient.* FROM tmth_gp_patients AS patient
+                WHERE patient.patient_number = ? AND EXISTS (
+                    SELECT 1 FROM tmth_gp_patient_requests AS link
+                    JOIN tmth_gp_encounters AS encounter ON encounter.request_id = link.request_id
+                    WHERE link.patient_id = patient.id AND encounter.doctor_id = ?
+                )');
+            $profile->execute([$number, $doctorId]);
+            $patient = $profile->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
         if (!$patient) {
             http_response_code(404);
-            $error = 'Patient ID not found. Check the patient card and try again.';
+            $error = 'No matching patient in your consultation history. For a new visit, use the appointment queue.';
         } else {
+            gpAudit($pdo, $doctorId, 'patient_profile_view', null, null, (int) $patient['id']);
             $pageTitle = 'Patient profile';
-            $sql = 'SELECT e.* FROM tmth_gp_encounters e
+            $sql = 'SELECT e.*, safety.allergies, safety.current_medicines FROM tmth_gp_encounters e
+                LEFT JOIN tmth_gp_encounter_safety safety ON safety.encounter_id = e.id
                 JOIN tmth_gp_patient_requests r ON e.request_id = r.request_id
-                WHERE r.patient_id = ?' . ($before ? ' AND e.id < ?' : '') . ' ORDER BY e.id DESC LIMIT 51';
+                WHERE r.patient_id = ? AND e.doctor_id = ?' . ($before ? ' AND e.id < ?' : '') . ' ORDER BY e.id DESC LIMIT 51';
             $statement = $pdo->prepare($sql);
-            $statement->execute($before ? [$patient['id'], $before] : [$patient['id']]);
+            $statement->execute($before ? [$patient['id'], $doctorId, $before] : [$patient['id'], $doctorId]);
             $records = $statement->fetchAll(PDO::FETCH_ASSOC);
         }
     }
@@ -66,7 +79,8 @@ require '../includes/program_staff_header.php';
             <h3><?= programEscape($record['doctor_name']) ?></h3>
             <p><?= programEscape($record['created_at']) ?> · <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Open appointment #<?= (int) $record['request_id'] ?></a></p>
             <dl>
-                <?php foreach (['history' => 'Symptoms, history and allergies', 'assessment' => 'Clinical assessment',
+                <?php foreach (['history' => 'Symptoms and history', 'allergies' => 'Allergies and reactions',
+                    'current_medicines' => 'Current medicines', 'assessment' => 'Clinical assessment',
                     'recommendations' => 'Recommendations and referrals', 'prescription' => 'Prescription',
                     'follow_up' => 'Follow-up date'] as $key => $label): ?>
                     <?php if ($record[$key] !== null): ?>
@@ -74,6 +88,7 @@ require '../includes/program_staff_header.php';
                     <?php endif; ?>
                 <?php endforeach; ?>
             </dl>
+            <p><a href="gp_addendum.php?id=<?= (int) $record['id'] ?>">View or add a clinical correction</a></p>
             <?php if ($record['prescription'] !== null): ?>
                 <a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open prescription</a>
             <?php endif; ?>

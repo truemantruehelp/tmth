@@ -118,7 +118,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
                             <td>
                                 <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Consultation history</a>
                                 <?php if ($record['has_prescription']): ?>
-                                    <br><a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Print or email prescription</a>
+                                    <br><a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open prescription</a>
                                 <?php endif; ?>
                             </td>
                         </tr>
