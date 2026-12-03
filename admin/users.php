@@ -11,8 +11,8 @@ unset($_SESSION['tmth_manage_users_message']);
 $page_title = "Manage Users";
 
 
-// Handle user deletion
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_user'])) {
+// Remove an unused account or deactivate an account with records to retain.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_user'])) {
     if (!hash_equals($_SESSION['tmth_manage_users_token'], (string) filter_input(INPUT_POST, 'token'))) {
         http_response_code(403);
         exit('Refresh the page and try again.');
@@ -22,57 +22,86 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_user'])) {
         http_response_code(422);
         exit('Select a valid account.');
     }
-    
-    // Prevent admin from deleting themselves
-    if ($user_id == $_SESSION['user_id']) {
-        $error = "You cannot delete your own account!";
+
+    if ($user_id === (int) $_SESSION['user_id']) {
+        $error = 'You cannot remove your own account.';
     } else {
         try {
-            // Start transaction
             $pdo->beginTransaction();
-            
-            // Get user details for reference
-            $stmt = $pdo->prepare("SELECT name, email, role FROM users WHERE id = ?");
-            $stmt->execute([$user_id]);
-            $user = $stmt->fetch(PDO::FETCH_ASSOC);
-            
-            if ($user) {
-                // OPTION 1: Set donations to guest/remove user reference
-                // Update donations to set donor_id to NULL or a guest user
-                $stmt = $pdo->prepare("UPDATE donations SET donor_id = NULL WHERE donor_id = ?");
-                $stmt->execute([$user_id]);
-                
-                // OPTION 2: Or delete donations first (uncomment if you want to delete donations too)
-                // $stmt = $pdo->prepare("DELETE FROM donations WHERE donor_id = ?");
-                // $stmt->execute([$user_id]);
-                
-                // Delete user's sessions if they exist
-                try {
-                    $stmt = $pdo->prepare("DELETE FROM sessions WHERE user_id = ?");
-                    $stmt->execute([$user_id]);
-                } catch(Exception $e) {
-                    // Sessions table might not exist, ignore error
-                }
-                
-                // Delete user from database
-                $stmt = $pdo->prepare("DELETE FROM users WHERE id = ?");
-                $stmt->execute([$user_id]);
-                
-                $pdo->commit();
-                
-                // Log the deletion
-                $deleted_user_info = $user['name'] . ' (' . $user['email'] . ')';
-                $log_message = "User deleted: ID $user_id - $deleted_user_info";
-                error_log($log_message);
-                
-                $success = "User deleted successfully! Donations have been preserved as guest donations.";
-            } else {
+            $lock = $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
+            $lock->execute([$user_id]);
+            if (!$lock->fetchColumn()) {
                 $pdo->rollBack();
-                $error = "User not found!";
+                $error = 'User not found.';
+            } else {
+                $retain = false;
+                $relatedRecords = [
+                    'donations' => 'donor_id',
+                    'tmth_program_staff' => 'user_id',
+                    'tmth_gp_doctor_profiles' => 'user_id',
+                    'tmth_gp_encounters' => 'doctor_id',
+                    'tmth_training_reviews' => 'reviewer_id',
+                    'tmth_gp_service_certificates' => 'doctor_id',
+                ];
+                foreach ($relatedRecords as $table => $column) {
+                    try {
+                        $records = $pdo->prepare("SELECT 1 FROM $table WHERE $column = ? LIMIT 1");
+                        $records->execute([$user_id]);
+                        if ($records->fetchColumn()) {
+                            $retain = true;
+                            break;
+                        }
+                    } catch (PDOException $exception) {
+                        // Programme tables may be absent on an older installation.
+                        if ($table === 'donations' || $exception->getCode() !== '42S02') {
+                            throw $exception;
+                        }
+                    }
+                }
+
+                if (!$retain) {
+                    try {
+                        $delete = $pdo->prepare('DELETE FROM users WHERE id = ?');
+                        $delete->execute([$user_id]);
+                    } catch (PDOException $exception) {
+                        // Other modules can add foreign keys that restrict deletion.
+                        if (!in_array((int) ($exception->errorInfo[1] ?? 0), [1217, 1451], true)) {
+                            throw $exception;
+                        }
+                        $retain = true;
+                    }
+                }
+
+                if ($retain) {
+                    $deactivate = $pdo->prepare("UPDATE users SET status = 'inactive' WHERE id = ?");
+                    $deactivate->execute([$user_id]);
+                    try {
+                        $close = $pdo->prepare("UPDATE tmth_gp_enrollments
+                            SET status = 'declined', reviewed_at = CURRENT_TIMESTAMP
+                            WHERE user_id = ? AND status = 'pending'");
+                        $close->execute([$user_id]);
+                    } catch (PDOException $exception) {
+                        if ($exception->getCode() !== '42S02') {
+                            throw $exception;
+                        }
+                    }
+                }
+
+                $pdo->commit();
+                error_log('TMTH admin user removal: account=' . $user_id . ' action=' . ($retain ? 'deactivated' : 'deleted'));
+                $_SESSION['tmth_manage_users_message'] = $retain
+                    ? 'Account deactivated. Linked records have been preserved.'
+                    : 'User deleted successfully.';
+                header('Location: users.php', true, 303);
+                exit;
             }
-        } catch(PDOException $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            $error = "Failed to delete user.";
+        } catch (PDOException $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('TMTH admin user removal failed: account=' . $user_id . ' SQLSTATE=' . $exception->getCode()
+                . ' driver=' . (int) ($exception->errorInfo[1] ?? 0));
+            $error = 'The account could not be removed. The database error was logged.';
         }
     }
 }
@@ -356,7 +385,7 @@ include __DIR__ . "/header.php";
                                                 data-delete-id="<?= (int) $user['id'] ?>"
                                                 data-delete-name="<?= programEscape($user['name']) ?>"
                                                 data-delete-email="<?= programEscape($user['email'] ?? '') ?>"
-                                                data-delete-donations="<?= (int) $user['donation_count'] ?>">Delete</button>
+                                                data-delete-donations="<?= (int) $user['donation_count'] ?>">Remove</button>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -374,14 +403,13 @@ include __DIR__ . "/header.php";
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header bg-gradient-danger text-white">
-                <h5 class="modal-title"><i class="fas fa-exclamation-triangle me-2"></i>Delete User</h5>
+                <h5 class="modal-title"><i class="fas fa-exclamation-triangle me-2"></i>Remove user</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p>Are you sure you want to delete this user?</p>
+                <p>Remove this account?</p>
                 <div class="alert alert-warning">
-                    <strong>Warning:</strong> This action cannot be undone. 
-                    <?php /* Optional: Add warning about donations if needed */ ?>
+                    An unused account is permanently deleted. An account with linked records is deactivated to preserve its history.
                 </div>
                 <div class="card border-warning mb-3">
                     <div class="card-body">
@@ -397,7 +425,7 @@ include __DIR__ . "/header.php";
                     <input type="hidden" name="delete_user" value="1">
                     <input type="hidden" name="token" value="<?= programEscape($_SESSION['tmth_manage_users_token']) ?>">
                     <input type="hidden" name="user_id" id="deleteUserId">
-                    <button type="submit" class="btn btn-danger">Delete User</button>
+                    <button type="submit" class="btn btn-danger">Remove user</button>
                 </form>
             </div>
         </div>
