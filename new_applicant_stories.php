@@ -376,14 +376,14 @@ if (!$storyId) {
 
 include __DIR__ . '/includes/program_staff_header.php';
 ?>
-<h1><?= tmthStoryEsc($pageTitle) ?></h1>
-<p>Record a short, respectful story. Private application details are never shown on the public page. Public media and summaries require the applicant’s consent and administrator approval.</p>
+<h1><?= tmthStoryEsc($pageTitle) ?> <small lang="bn">নতুন আবেদনকারীর গল্প</small></h1>
+<p>Record a short, respectful story. Private application details are never shown on the public page. Public media and summaries require the applicant’s consent and administrator approval.<br><span lang="bn">সংক্ষিপ্ত ও সম্মানজনকভাবে আবেদনকারীর গল্প লিখুন। ব্যক্তিগত আবেদনের তথ্য প্রকাশ করা হবে না। প্রকাশের আগে আবেদনকারীর সম্মতি ও প্রশাসকের অনুমোদন আবশ্যক।</span></p>
 <?php if ($message !== ''): ?><p class="notice" role="status"><?= tmthStoryEsc($message) ?></p><?php endif; ?>
 <?php if ($error !== ''): ?><p class="notice error" role="alert"><?= tmthStoryEsc($error) ?></p><?php endif; ?>
 
 <?php if (!$storyId): ?>
     <?php if (!$permissions['admin']): ?>
-        <h2>Create a private draft</h2>
+        <h2>Create a private draft <small lang="bn">ব্যক্তিগত খসড়া তৈরি</small></h2>
         <form method="post" class="workflow-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
             <input type="hidden" name="action" value="create">
@@ -474,7 +474,7 @@ include __DIR__ . '/includes/program_staff_header.php';
 
     <?php if ($canEdit): ?>
         <?php if ($story['published_at'] === null && (int) $story['consent_recorded'] === 1 && ((int) $story['consent_photos_public'] === 1 || (int) $story['consent_video_public'] === 1)): ?>
-        <h3>Add photos or a video</h3>
+        <h3>Add photos or a video <small lang="bn">ছবি বা ভিডিও যোগ করুন</small></h3>
         <form method="post" enctype="multipart/form-data" class="workflow-form" id="story-media-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
             <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
@@ -499,7 +499,7 @@ include __DIR__ . '/includes/program_staff_header.php';
                 </label>
             </fieldset>
             <?php endif; ?>
-            <button type="submit">Save media privately</button>
+            <button type="submit">Save media privately · ব্যক্তিগতভাবে সংরক্ষণ</button>
         </form>
         <?php if ((int) $story['consent_video_public'] === 1): ?><script src="assets/js/new-applicant-media.js?v=1" defer></script><?php endif; ?>
         <?php else: ?>
@@ -508,7 +508,7 @@ include __DIR__ . '/includes/program_staff_header.php';
         <form method="post" class="workflow-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
             <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
-            <button type="submit" name="action" value="submit">Submit story for admin review</button>
+            <button type="submit" name="action" value="submit">Submit story for admin review · পর্যালোচনার জন্য জমা দিন</button>
         </form>
     <?php endif; ?>
 
@@ -517,11 +517,11 @@ include __DIR__ . '/includes/program_staff_header.php';
             <form method="post" class="workflow-form">
                 <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
                 <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
-                <button type="submit" name="action" value="approve">Approve story</button>
+                <button type="submit" name="action" value="approve">Approve story · অনুমোদন</button>
                 <label>Reason to return to staff
                     <textarea name="rejection_note" maxlength="1000" required></textarea>
                 </label>
-                <button type="submit" name="action" value="reject">Reject and return</button>
+                <button type="submit" name="action" value="reject">Reject and return · সংশোধনের জন্য ফেরত</button>
             </form>
         <?php endif; ?>
         <?php if ($story['status'] === 'approved' && $story['published_at'] === null): ?>
@@ -531,7 +531,7 @@ include __DIR__ . '/includes/program_staff_header.php';
                 <label><input type="checkbox" name="privacy_reviewed" value="confirmed" required>
                     I reviewed every photo/video and summary for private information and confirmed that the recorded applicant consent covers all published material.
                 </label>
-                <button type="submit" name="action" value="publish">Publish on New Applicants</button>
+                <button type="submit" name="action" value="publish">Publish on New Applicants · প্রকাশ করুন</button>
             </form>
         <?php endif; ?>
         <?php if ($story['published_at'] !== null): ?>
@@ -546,7 +546,7 @@ include __DIR__ . '/includes/program_staff_header.php';
             <form method="post" class="workflow-form">
                 <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
                 <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
-                <button type="submit" name="action" value="withdraw">Withdraw consent and remove public story</button>
+                <button type="submit" name="action" value="withdraw">Withdraw consent and remove public story · সম্মতি প্রত্যাহার ও প্রকাশ বন্ধ</button>
             </form>
         <?php endif; ?>
         <?php if ($story['status'] !== 'archived' && $story['status'] !== 'withdrawn'): ?>
