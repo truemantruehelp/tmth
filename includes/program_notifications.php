@@ -40,12 +40,7 @@ function sendTmthEmail(array $config, string $recipient, string $subject, string
     if ($security === '') {
         $security = $port === 465 ? 'ssl' : 'tls';
     }
-    $securityModes = [
-        'ssl' => PHPMailer::ENCRYPTION_SMTPS,
-        'smtps' => PHPMailer::ENCRYPTION_SMTPS,
-        'tls' => PHPMailer::ENCRYPTION_STARTTLS,
-        'starttls' => PHPMailer::ENCRYPTION_STARTTLS,
-    ];
+    $supportedSecurity = ['ssl', 'smtps', 'tls', 'starttls'];
     $validHost = filter_var($host, FILTER_VALIDATE_IP)
         || filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME);
     $autoload = tmthMailerAutoloadPath();
@@ -53,18 +48,20 @@ function sendTmthEmail(array $config, string $recipient, string $subject, string
         !filter_var($fromEmail, FILTER_VALIDATE_EMAIL) ||
         !filter_var($recipient, FILTER_VALIDATE_EMAIL) ||
         $password === '' || !$validHost || $port === false || $port < 1 || $port > 65535 ||
-        !isset($securityModes[$security]) || $autoload === null) {
+        !in_array($security, $supportedSecurity, true) || $autoload === null) {
         error_log('TMTH SMTP configuration or PHPMailer installation is incomplete');
         return false;
     }
 
     try {
         require_once $autoload;
+        $securityMode = in_array($security, ['ssl', 'smtps'], true)
+            ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
         $mail = new PHPMailer(true);
         $mail->isSMTP();
         $mail->Host = $host;
         $mail->Port = $port;
-        $mail->SMTPSecure = $securityModes[$security];
+        $mail->SMTPSecure = $securityMode;
         $mail->SMTPAuth = true;
         $mail->Username = $username;
         $mail->Password = $password;
