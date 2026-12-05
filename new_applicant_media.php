@@ -41,8 +41,48 @@ if (!in_array($item['mime_type'], $allowedMime, true)) {
     exit;
 }
 header('Content-Type: ' . $item['mime_type']);
-header('Content-Length: ' . (string) filesize($path));
 header('Content-Disposition: inline; filename="tmth-applicant-media"');
+header('Accept-Ranges: bytes');
 header('X-Frame-Options: DENY');
 header('Cross-Origin-Resource-Policy: same-site');
+
+$fileSize = (int) filesize($path);
+$range = (string) ($_SERVER['HTTP_RANGE'] ?? '');
+if ($range !== '' && preg_match('/\\Abytes=(\\d*)-(\\d*)\\z/', $range, $matches)) {
+    $start = $matches[1] === '' ? null : (int) $matches[1];
+    $end = $matches[2] === '' ? null : (int) $matches[2];
+    if ($start === null && $end !== null) {
+        $start = max(0, $fileSize - $end);
+        $end = $fileSize - 1;
+    } elseif ($start !== null && $end === null) {
+        $end = $fileSize - 1;
+    }
+    if ($start === null || $end === null || $start > $end || $start >= $fileSize) {
+        http_response_code(416);
+        header('Content-Range: bytes */' . $fileSize);
+        exit;
+    }
+    $end = min($end, $fileSize - 1);
+    http_response_code(206);
+    header('Content-Range: bytes ' . $start . '-' . $end . '/' . $fileSize);
+    header('Content-Length: ' . ($end - $start + 1));
+    $handle = fopen($path, 'rb');
+    if ($handle === false) {
+        http_response_code(404);
+        exit;
+    }
+    fseek($handle, $start);
+    $remaining = $end - $start + 1;
+    while ($remaining > 0 && !feof($handle)) {
+        $chunk = fread($handle, min(8192, $remaining));
+        if ($chunk === false || $chunk === '') {
+            break;
+        }
+        echo $chunk;
+        $remaining -= strlen($chunk);
+    }
+    fclose($handle);
+    exit;
+}
+header('Content-Length: ' . $fileSize);
 readfile($path);
