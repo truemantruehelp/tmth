@@ -134,6 +134,45 @@ function tmthApplicantFfmpeg(): ?string
     return null;
 }
 
+function tmthApplicantFfprobe(): ?string
+{
+    $configured = getenv('TMTH_FFPROBE_BIN');
+    if ($configured && is_executable($configured)) {
+        return $configured;
+    }
+    foreach (['/usr/bin/ffprobe', '/usr/local/bin/ffprobe', '/opt/bin/ffprobe'] as $candidate) {
+        if (is_executable($candidate)) {
+            return $candidate;
+        }
+    }
+    return null;
+}
+
+function tmthApplicantProbeVideo(string $binary, string $path): array
+{
+    if (!function_exists('exec') ||
+        in_array('exec', array_map('trim', explode(',', (string) ini_get('disable_functions'))), true)) {
+        throw new InvalidArgumentException('Video validation requires FFmpeg or FFprobe with PHP exec enabled. Photos can be uploaded without video tools.');
+    }
+    $command = escapeshellarg($binary)
+        . ' -v error -show_entries format=duration:stream=codec_type,width,height -of json '
+        . escapeshellarg($path) . ' 2>&1';
+    exec($command, $output, $status);
+    $metadata = $status === 0 ? json_decode(implode("\n", $output), true) : null;
+    $duration = isset($metadata['format']['duration']) ? (float) $metadata['format']['duration'] : 0.0;
+    $videoStreams = array_values(array_filter($metadata['streams'] ?? [], static fn(array $stream): bool => ($stream['codec_type'] ?? '') === 'video'));
+    if ($duration <= 0 || $duration > 45 || !$videoStreams) {
+        throw new InvalidArgumentException('The server could not verify this video or it exceeds 45 seconds. Use a shorter supported clip.');
+    }
+    foreach ($videoStreams as $stream) {
+        if ((int) ($stream['width'] ?? 0) < 1 || (int) ($stream['height'] ?? 0) < 1 ||
+            (int) $stream['width'] > 640 || (int) $stream['height'] > 640) {
+            throw new InvalidArgumentException('Without FFmpeg, video dimensions must be 640 × 640 or smaller. Record in the page or ask the administrator to enable FFmpeg.');
+        }
+    }
+    return $metadata;
+}
+
 function tmthApplicantStoreVideo(array $file): array
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK ||
@@ -180,7 +219,18 @@ function tmthApplicantStoreVideo(array $file): array
 
     if ($mime === 'video/quicktime' || (int) $file['size'] > 8 * 1024 * 1024) {
         @unlink($temporary);
-        throw new InvalidArgumentException('This host cannot compress that video. Use the in-page Record video option, or ask the administrator to enable FFmpeg.');
+        throw new InvalidArgumentException('This host cannot compress that video. Use a clip under 8 MB or ask the administrator to enable FFmpeg.');
+    }
+    $ffprobe = tmthApplicantFfprobe();
+    if ($ffprobe === null) {
+        @unlink($temporary);
+        throw new InvalidArgumentException('Server-side video validation requires FFmpeg or FFprobe. Ask the administrator to enable it, or use the photo option.');
+    }
+    try {
+        tmthApplicantProbeVideo($ffprobe, $temporary);
+    } catch (Throwable $exception) {
+        @unlink($temporary);
+        throw $exception;
     }
     $extension = $extensions[$mime];
     $target = $directory . DIRECTORY_SEPARATOR . $targetName . '.' . $extension;
