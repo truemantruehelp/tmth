@@ -1,4 +1,54 @@
 (() => {
+    const form = document.getElementById('story-media-form');
+    const progress = document.getElementById('story-upload-progress');
+    const uploadStatus = document.getElementById('story-upload-status');
+
+    if (form && window.XMLHttpRequest && uploadStatus) {
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', form.action || window.location.href, true);
+            xhr.upload.addEventListener('progress', uploadEvent => {
+                if (!progress) return;
+                progress.hidden = false;
+                if (uploadEvent.lengthComputable) {
+                    progress.value = Math.round((uploadEvent.loaded / uploadEvent.total) * 100);
+                    uploadStatus.textContent = 'Uploading media: ' + progress.value + '%. আপলোড হচ্ছে।';
+                } else {
+                    uploadStatus.textContent = 'Uploading media… আপলোড হচ্ছে।';
+                }
+            });
+            xhr.upload.addEventListener('load', () => {
+                uploadStatus.textContent = 'Upload complete. The server is validating and processing the media… আপলোড সম্পন্ন, মিডিয়া যাচাই ও প্রক্রিয়াকরণ হচ্ছে।';
+            });
+            xhr.addEventListener('load', () => {
+                if (xhr.status >= 200 && xhr.status < 400 && xhr.responseURL !== window.location.href) {
+                    window.location.assign(xhr.responseURL);
+                    return;
+                }
+                const response = new DOMParser().parseFromString(xhr.responseText, 'text/html');
+                const serverError = response.querySelector('.notice.error');
+                uploadStatus.textContent = serverError
+                    ? serverError.textContent.trim()
+                    : (xhr.status >= 200 && xhr.status < 400
+                        ? 'Media saved. Refresh this page to view it. মিডিয়া সংরক্ষিত হয়েছে।'
+                        : 'Upload or media processing failed. Please try again. আপলোড বা প্রক্রিয়াকরণ ব্যর্থ হয়েছে।');
+            });
+            xhr.addEventListener('error', () => {
+                uploadStatus.textContent = 'Network error during upload. Check your connection and try again. নেটওয়ার্ক সমস্যা হয়েছে।';
+            });
+            xhr.addEventListener('abort', () => {
+                uploadStatus.textContent = 'Upload cancelled. আপলোড বাতিল হয়েছে।';
+            });
+            uploadStatus.textContent = 'Preparing secure upload… নিরাপদ আপলোড প্রস্তুত হচ্ছে।';
+            if (progress) {
+                progress.hidden = false;
+                progress.value = 0;
+            }
+            xhr.send(new FormData(form));
+        });
+    }
+
     const preview = document.getElementById('story-camera-preview');
     const start = document.getElementById('story-start-recording');
     const stop = document.getElementById('story-stop-recording');
