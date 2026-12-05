@@ -562,10 +562,14 @@ include __DIR__ . '/includes/program_staff_header.php';
             <form method="post" class="workflow-form">
                 <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
                 <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
-                <button type="submit" name="action" value="archive">Archive story</button>
-                <button type="submit" name="action" value="delete" onclick="return confirm('Permanently delete this story and its media?')">Delete story and media</button>
+                <button type="submit" name="action" value="archive">Archive story · সংরক্ষণাগারে রাখুন</button>
             </form>
         <?php endif; ?>
+        <form method="post" class="workflow-form">
+            <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
+            <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
+            <button type="submit" name="action" value="delete" onclick="return confirm('Permanently delete this story and its media?')">Delete story and media · গল্প ও মিডিয়া মুছুন</button>
+        </form>
     <?php endif; ?>
 <?php endif; ?>
 </main>
