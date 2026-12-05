@@ -219,6 +219,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $insert->execute([$postStoryId, $stored['storage_name'], $stored['mime_type'], $altText, $stored['size_bytes'], $actorId]);
                 }
                 $pdo->commit();
+                $unlock = $pdo->prepare('UPDATE tmth_applicant_stories SET status = "draft" WHERE id = ? AND status = "submitted"');
+                $unlock->execute([$postStoryId]);
             } catch (Throwable $exception) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
@@ -250,6 +252,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $delete = $pdo->prepare('DELETE FROM tmth_applicant_story_media WHERE id = ?');
             $delete->execute([$row['id']]);
+            $unlock = $pdo->prepare('UPDATE tmth_applicant_stories SET status = "draft" WHERE id = ? AND status = "submitted"');
+            $unlock->execute([$postStoryId]);
             tmthApplicantRemoveFile($row['storage_name']);
             tmthApplicantAudit($pdo, $postStoryId, $actorId, 'remove_media');
             $_SESSION['tmth_applicant_story_message'] = 'Media removed from the draft.';
