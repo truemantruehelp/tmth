@@ -34,6 +34,16 @@ try {
     error_log('TMTH homepage campaigns unavailable');
 }
 
+$newApplicantStories = [];
+try {
+    $newApplicantStories = $pdo->query("SELECT id, display_name, summary, published_at
+        FROM tmth_applicant_stories
+        WHERE status = 'approved' AND published_at IS NOT NULL
+        ORDER BY published_at DESC, id DESC LIMIT 3")->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $exception) {
+    error_log('TMTH homepage applicant stories unavailable');
+}
+
 include 'includes/header.php';
 ?>
 <link rel="stylesheet" href="assets/css/home.css?v=20261205">
@@ -52,6 +62,29 @@ include 'includes/header.php';
             <img src="assets/images/slider/home-slider-1.jpg" alt="" fetchpriority="high" class="home-hero-photo">
         </div>
     </section>
+
+    <?php if ($newApplicantStories): ?>
+        <section class="home-section" aria-labelledby="new-applicant-heading">
+            <div class="container">
+                <div class="home-section-heading home-section-heading-row">
+                    <div><h2 id="new-applicant-heading">New Applicants</h2><p>Applicant stories shared with permission and reviewed by TMTH.</p></div>
+                    <a class="home-arrow" href="new_applicants.php">View all stories <span aria-hidden="true">→</span></a>
+                </div>
+                <div class="home-card-grid">
+                    <?php foreach ($newApplicantStories as $applicantStory): ?>
+                        <article class="home-card">
+                            <div class="home-card-body">
+                                <p class="home-kicker"><?= programEscape(date('F j, Y', strtotime($applicantStory['published_at']))) ?></p>
+                                <h3><?= programEscape($applicantStory['display_name'] ?: 'TMTH applicant') ?></h3>
+                                <p><?= programEscape(mb_strimwidth((string) $applicantStory['summary'], 0, 220, '…', 'UTF-8')) ?></p>
+                                <a class="home-arrow" href="new_applicants.php">Read story <span aria-hidden="true">→</span></a>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <section class="home-programme" aria-labelledby="programme-heading">
         <div class="container">
