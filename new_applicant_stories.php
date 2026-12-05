@@ -105,8 +105,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($recorded && !in_array($method, ['verbal', 'written'], true)) {
                 throw new InvalidArgumentException('Record whether the applicant gave verbal or written consent.');
             }
-            $consentBy = $recorded ? $actorId : null;
-            $consentAt = $recorded ? date('Y-m-d H:i:s') : null;
+            $consentChanged = $action === 'create' || !$recorded ||
+                !(int) ($current['consent_recorded'] ?? 0) ||
+                ($current['consent_method'] ?? null) !== $method ||
+                (!(int) ($current['consent_summary_public'] ?? 0) && $summaryConsent) ||
+                (!(int) ($current['consent_photos_public'] ?? 0) && $photoConsent) ||
+                (!(int) ($current['consent_video_public'] ?? 0) && $videoConsent);
+            $consentBy = !$recorded ? null : ($consentChanged ? $actorId : (int) $current['consent_recorded_by']);
+            $consentAt = !$recorded ? null : ($consentChanged ? date('Y-m-d H:i:s') : $current['consent_recorded_at']);
 
             if ($action === 'create') {
                 $insert = $pdo->prepare('INSERT INTO tmth_applicant_stories
@@ -332,8 +338,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if ($storyId) {
-    $query = $pdo->prepare('SELECT s.*, u.name AS staff_name FROM tmth_applicant_stories AS s
-        JOIN users AS u ON u.id = s.created_by WHERE s.id = ?');
+    $query = $pdo->prepare('SELECT s.*, u.name AS staff_name, consent_user.name AS consent_staff_name
+        FROM tmth_applicant_stories AS s
+        JOIN users AS u ON u.id = s.created_by
+        LEFT JOIN users AS consent_user ON consent_user.id = s.consent_recorded_by
+        WHERE s.id = ?');
     $query->execute([$storyId]);
     $story = $query->fetch(PDO::FETCH_ASSOC);
     if (!$story || (!$permissions['admin'] && (int) $story['created_by'] !== (int) $_SESSION['user_id'])) {
@@ -428,7 +437,9 @@ include __DIR__ . '/includes/program_staff_header.php';
     <?php else: ?>
         <section class="workflow-record"><h2><?= tmthStoryEsc($story['display_name']) ?></h2>
             <p><?= nl2br(tmthStoryEsc($story['summary'])) ?></p>
-            <p>Applicant consent recorded: <?= (int) $story['consent_recorded'] ? 'Yes' : 'No' ?> ·
+            <p>Applicant consent recorded: <?= (int) $story['consent_recorded'] ? 'Yes' : 'No' ?>
+                <?php if ($story['consent_recorded_at']): ?>by <?= tmthStoryEsc($story['consent_staff_name'] ?: 'authorized staff') ?>
+                    on <?= tmthStoryEsc($story['consent_recorded_at']) ?> (<?= tmthStoryEsc($story['consent_method']) ?>)<?php endif; ?> ·
                 Public summary consent: <?= (int) $story['consent_summary_public'] ? 'Yes' : 'No' ?> ·
                 Photo consent: <?= (int) $story['consent_photos_public'] ? 'Yes' : 'No' ?> ·
                 Video consent: <?= (int) $story['consent_video_public'] ? 'Yes' : 'No' ?></p>
@@ -459,6 +470,7 @@ include __DIR__ . '/includes/program_staff_header.php';
     <?php endforeach; ?>
 
     <?php if ($canEdit): ?>
+        <?php if ((int) $story['consent_recorded'] === 1 && ((int) $story['consent_photos_public'] === 1 || (int) $story['consent_video_public'] === 1)): ?>
         <h3>Add photos or a video</h3>
         <form method="post" enctype="multipart/form-data" class="workflow-form" id="story-media-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
@@ -467,9 +479,12 @@ include __DIR__ . '/includes/program_staff_header.php';
             <label>Media description for accessibility (5–500 characters; describe each selected photo or the video) 
                 <textarea name="alt_text" minlength="5" maxlength="500" rows="2" required></textarea>
             </label>
-            <label>Take or upload up to five photos (maximum 10 MB each; saved as compressed JPEG)
-                <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" capture="environment" multiple>
-            </label>
+            <?php if ((int) $story['consent_photos_public'] === 1): ?>
+                <label>Take or upload up to five photos (maximum 10 MB each; saved as compressed JPEG)
+                    <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" capture="environment" multiple>
+                </label>
+            <?php endif; ?>
+            <?php if ((int) $story['consent_video_public'] === 1): ?>
             <fieldset>
                 <legend>Record a short video or upload one</legend>
                 <video id="story-camera-preview" autoplay muted playsinline hidden style="max-width:min(100%,36rem);height:auto"></video>
@@ -480,9 +495,13 @@ include __DIR__ . '/includes/program_staff_header.php';
                     <input type="file" id="story-video-file" name="video" accept="video/mp4,video/webm,video/quicktime">
                 </label>
             </fieldset>
+            <?php endif; ?>
             <button type="submit">Save media privately</button>
         </form>
-        <script src="assets/js/new-applicant-media.js?v=1" defer></script>
+        <?php if ((int) $story['consent_video_public'] === 1): ?><script src="assets/js/new-applicant-media.js?v=1" defer></script><?php endif; ?>
+        <?php else: ?>
+            <p class="notice">Save explicit consent for the selected photo or video type before opening the camera or uploading media.</p>
+        <?php endif; ?>
         <form method="post" class="workflow-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
             <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
@@ -518,6 +537,12 @@ include __DIR__ . '/includes/program_staff_header.php';
                 <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
                 <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
                 <button type="submit" name="action" value="unpublish">Unpublish story</button>
+            </form>
+        <?php endif; ?>
+        <?php if ($story['status'] !== 'withdrawn'): ?>
+            <form method="post" class="workflow-form">
+                <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
+                <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
                 <button type="submit" name="action" value="withdraw">Withdraw consent and remove public story</button>
             </form>
         <?php endif; ?>
