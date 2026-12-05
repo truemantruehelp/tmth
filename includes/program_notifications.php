@@ -13,15 +13,48 @@ function tmthMailConfig(): array
     return is_array($config) ? $config : [];
 }
 
+function tmthMailerAutoloadPath(): ?string
+{
+    $candidates = [
+        dirname(__DIR__) . '/vendor/autoload.php',
+        dirname(__DIR__, 2) . '/vendor/autoload.php',
+    ];
+    foreach ($candidates as $candidate) {
+        if (is_readable($candidate)) {
+            return $candidate;
+        }
+    }
+    return null;
+}
+
 function sendTmthEmail(array $config, string $recipient, string $subject, string $body, ?string $pdf = null): bool
 {
-    $username = trim($config['smtp_username'] ?? '');
-    $password = $config['smtp_password'] ?? '';
-    $autoload = dirname(__DIR__) . '/vendor/autoload.php';
+    $username = trim((string) ($config['smtp_username'] ?? ''));
+    $password = (string) ($config['smtp_password'] ?? '');
+    $recipient = trim($recipient);
+    $fromEmail = trim((string) ($config['from_email'] ?? $username));
+    $host = trim((string) ($config['smtp_host'] ?? getenv('TMTH_SMTP_HOST') ?: 's11643.sgp1.stableserver.net'));
+    $portValue = $config['smtp_port'] ?? getenv('TMTH_SMTP_PORT') ?: '465';
+    $port = filter_var($portValue, FILTER_VALIDATE_INT);
+    $security = strtolower(trim((string) ($config['smtp_secure'] ?? $config['smtp_encryption'] ?? '')));
+    if ($security === '') {
+        $security = $port === 465 ? 'ssl' : 'tls';
+    }
+    $securityModes = [
+        'ssl' => PHPMailer::ENCRYPTION_SMTPS,
+        'smtps' => PHPMailer::ENCRYPTION_SMTPS,
+        'tls' => PHPMailer::ENCRYPTION_STARTTLS,
+        'starttls' => PHPMailer::ENCRYPTION_STARTTLS,
+    ];
+    $validHost = filter_var($host, FILTER_VALIDATE_IP)
+        || filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME);
+    $autoload = tmthMailerAutoloadPath();
     if (!filter_var($username, FILTER_VALIDATE_EMAIL) ||
+        !filter_var($fromEmail, FILTER_VALIDATE_EMAIL) ||
         !filter_var($recipient, FILTER_VALIDATE_EMAIL) ||
-        $password === '' || !is_readable($autoload)) {
-        error_log('TMTH programme notification configuration is incomplete');
+        $password === '' || !$validHost || $port === false || $port < 1 || $port > 65535 ||
+        !isset($securityModes[$security]) || $autoload === null) {
+        error_log('TMTH SMTP configuration or PHPMailer installation is incomplete');
         return false;
     }
 
@@ -29,24 +62,28 @@ function sendTmthEmail(array $config, string $recipient, string $subject, string
         require_once $autoload;
         $mail = new PHPMailer(true);
         $mail->isSMTP();
-        $mail->Host = 's11643.sgp1.stableserver.net';
-        $mail->Port = 465;
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+        $mail->Host = $host;
+        $mail->Port = $port;
+        $mail->SMTPSecure = $securityModes[$security];
         $mail->SMTPAuth = true;
         $mail->Username = $username;
         $mail->Password = $password;
-        $mail->Timeout = 5;
+        $mail->Timeout = 15;
         $mail->CharSet = PHPMailer::CHARSET_UTF8;
-        $mail->setFrom($username, 'True Man True Help');
+        $mail->setFrom($fromEmail, trim((string) ($config['from_name'] ?? 'True Man True Help')));
         $mail->addAddress($recipient);
         $mail->Subject = $subject;
         $mail->Body = $body;
         if ($pdf !== null) {
+            if (!is_readable($pdf)) {
+                error_log('TMTH email attachment is unavailable');
+                return false;
+            }
             $mail->addAttachment($pdf, 'TMTH-Services-Guide.pdf', PHPMailer::ENCODING_BASE64, 'application/pdf');
         }
         return $mail->send();
     } catch (Throwable $exception) {
-        error_log('TMTH SMTP delivery failed');
+        error_log('TMTH SMTP delivery failed (' . get_class($exception) . ')');
         return false;
     }
 }
