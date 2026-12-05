@@ -4,17 +4,8 @@ $currentDisplayName = $values['display_name'] ?? 'TMTH applicant';
 $currentSummary = $values['summary'] ?? '';
 $currentApplication = (int) ($values['application_id'] ?? 0);
 ?>
-<label>Link to an existing assistance application (optional)
-    <select name="application_id">
-        <option value="">No linked application</option>
-        <?php foreach ($applications as $application): ?>
-            <option value="<?= (int) $application['id'] ?>" <?= $currentApplication === (int) $application['id'] ? 'selected' : '' ?>>
-                #<?= (int) $application['id'] ?> · <?= tmthStoryEsc($application['name'] ?: 'Applicant') ?> ·
-                <?= tmthStoryEsc($application['fund_purpose'] ?: 'General assistance') ?> ·
-                <?= tmthStoryEsc(substr((string) $application['application_date'], 0, 10)) ?>
-            </option>
-        <?php endforeach; ?>
-    </select>
+<label>Existing assistance application ID (optional; enter only an ID you are authorized to use)
+    <input name="application_id" type="number" min="1" step="1" value="<?= $currentApplication ?: '' ?>">
 </label>
 <label>Public display name (use “TMTH applicant” for an anonymous story)
     <input name="display_name" maxlength="100" value="<?= tmthStoryEsc($currentDisplayName) ?>" required>
