@@ -22,17 +22,16 @@
                 uploadStatus.textContent = 'Upload complete. The server is validating and processing the media… আপলোড সম্পন্ন, মিডিয়া যাচাই ও প্রক্রিয়াকরণ হচ্ছে।';
             });
             xhr.addEventListener('load', () => {
-                if (xhr.status >= 200 && xhr.status < 400 && xhr.responseURL !== window.location.href) {
-                    window.location.assign(xhr.responseURL);
-                    return;
-                }
                 const response = new DOMParser().parseFromString(xhr.responseText, 'text/html');
                 const serverError = response.querySelector('.notice.error');
+                if (xhr.status >= 200 && xhr.status < 400 && !serverError) {
+                    if (xhr.responseURL === window.location.href) window.location.reload();
+                    else window.location.assign(xhr.responseURL);
+                    return;
+                }
                 uploadStatus.textContent = serverError
                     ? serverError.textContent.trim()
-                    : (xhr.status >= 200 && xhr.status < 400
-                        ? 'Media saved. Refresh this page to view it. মিডিয়া সংরক্ষিত হয়েছে।'
-                        : 'Upload or media processing failed. Please try again. আপলোড বা প্রক্রিয়াকরণ ব্যর্থ হয়েছে।');
+                    : 'Upload or media processing failed. Please try again. আপলোড বা প্রক্রিয়াকরণ ব্যর্থ হয়েছে।';
             });
             xhr.addEventListener('error', () => {
                 uploadStatus.textContent = 'Network error during upload. Check your connection and try again. নেটওয়ার্ক সমস্যা হয়েছে।';
