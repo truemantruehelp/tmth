@@ -9,6 +9,18 @@ CREATE TABLE IF NOT EXISTS tmth_applicant_story_staff (
         FOREIGN KEY (granted_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS tmth_applicant_story_audit (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    story_id BIGINT UNSIGNED NULL,
+    actor_id INT NULL,
+    action VARCHAR(32) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY ix_tmth_applicant_story_audit_story (story_id, created_at),
+    CONSTRAINT fk_tmth_applicant_story_audit_actor
+        FOREIGN KEY (actor_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS tmth_applicant_stories (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     application_id INT NULL,
