@@ -487,7 +487,9 @@ include __DIR__ . '/includes/program_staff_header.php';
             <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
             <button type="submit" name="action" value="submit">Submit story for admin review</button>
         </form>
-    <?php elseif ($permissions['admin']): ?>
+    <?php endif; ?>
+
+    <?php if ($permissions['admin']): ?>
         <?php if ($story['status'] === 'submitted'): ?>
             <form method="post" class="workflow-form">
                 <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
