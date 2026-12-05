@@ -5,7 +5,7 @@ require_once __DIR__ . '/../includes/program_access.php';
 requireProgramAccess($pdo, true);
 $isProgrammeAdmin = true;
 $pageTitle = 'Programme staff access';
-$roles = ['gp' => 'Doctor', 'training' => 'Trainer'];
+$roles = ['gp' => 'Doctor', 'training' => 'Trainer', 'applicant_stories' => 'Applicant story staff'];
 $_SESSION['program_staff_token'] ??= bin2hex(random_bytes(32));
 $message = $_SESSION['program_staff_message'] ?? '';
 unset($_SESSION['program_staff_message']);
@@ -34,11 +34,19 @@ try {
                 $statement->execute([$email]);
                 $matches = $statement->fetchAll(PDO::FETCH_ASSOC);
                 if (count($matches) === 1 && !password_verify('123456', $matches[0]['password'])) {
-                    $statement = $pdo->prepare(
-                        'INSERT INTO tmth_program_staff (user_id, program) VALUES (?, ?)
-                         ON DUPLICATE KEY UPDATE program = ?'
-                    );
-                    $statement->execute([$matches[0]['id'], $role, $role]);
+                    if ($role === 'applicant_stories') {
+                        $statement = $pdo->prepare(
+                            'INSERT INTO tmth_applicant_story_staff (user_id, granted_by) VALUES (?, ?)
+                             ON DUPLICATE KEY UPDATE granted_by = VALUES(granted_by)'
+                        );
+                        $statement->execute([$matches[0]['id'], (int) $_SESSION['user_id']]);
+                    } else {
+                        $statement = $pdo->prepare(
+                            'INSERT INTO tmth_program_staff (user_id, program) VALUES (?, ?)
+                             ON DUPLICATE KEY UPDATE program = ?'
+                        );
+                        $statement->execute([$matches[0]['id'], $role, $role]);
+                    }
                     $_SESSION['program_staff_message'] = 'Staff access saved.';
                     header('Location: program_staff.php', true, 303);
                     exit;
@@ -53,8 +61,17 @@ try {
                 http_response_code(422);
                 exit('Select a valid staff account.');
             }
-            $statement = $pdo->prepare('DELETE FROM tmth_program_staff WHERE user_id = ?');
-            $statement->execute([$id]);
+            $role = (string) filter_input(INPUT_POST, 'role');
+            if (!isset($roles[$role])) {
+                http_response_code(422);
+                exit('Select a valid staff role.');
+            }
+            if ($role === 'applicant_stories') {
+                $statement = $pdo->prepare('DELETE FROM tmth_applicant_story_staff WHERE user_id = ?');
+            } else {
+                $statement = $pdo->prepare('DELETE FROM tmth_program_staff WHERE user_id = ? AND program = ?');
+            }
+            $statement->execute($role === 'applicant_stories' ? [$id] : [$id, $role]);
             $_SESSION['program_staff_message'] = 'Staff access removed.';
             header('Location: program_staff.php', true, 303);
             exit;
@@ -67,9 +84,12 @@ try {
     }
 
     $staff = $pdo->query(
-        'SELECT users.id, users.name, users.email, users.status, staff.program
+        "SELECT users.id, users.name, users.email, users.status, staff.program
          FROM tmth_program_staff AS staff JOIN users ON users.id = staff.user_id
-         ORDER BY users.name, users.id'
+         UNION ALL
+         SELECT users.id, users.name, users.email, users.status, 'applicant_stories' AS program
+         FROM tmth_applicant_story_staff AS staff JOIN users ON users.id = staff.user_id
+         ORDER BY name, id"
     )->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $exception) {
     error_log('TMTH programme staff operation failed');
@@ -85,7 +105,8 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <p><a href="research_submissions.php">Review research submissions</a></p>
 <p><a href="gp_service_certificates.php">Issue or print doctor service certificates</a></p>
 <p><a href="services_guide.php">Upload the public services guide PDF</a></p>
-<p>Give an existing TMTH account access to one programme. Use the same form to change an assignment.</p>
+<p><a href="../new_applicant_stories.php">Review New Applicant Stories</a></p>
+<p>Grant an existing TMTH account access to one programme or to applicant stories. Story access is separate from GP and training roles.</p>
 
 <?php if ($message !== ''): ?>
     <p class="notice" role="status"><?= programEscape($message) ?></p>
@@ -132,6 +153,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
                             <form method="post">
                                 <input type="hidden" name="token" value="<?= $_SESSION['program_staff_token'] ?>">
                                 <input type="hidden" name="action" value="revoke">
+                                <input type="hidden" name="role" value="<?= programEscape($account['program']) ?>">
                                 <input type="hidden" name="user_id" value="<?= (int) $account['id'] ?>">
                                 <button type="submit" aria-label="Remove access for <?= programEscape($account['name']) ?>">Remove access</button>
                             </form>
