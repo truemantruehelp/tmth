@@ -499,9 +499,11 @@ include __DIR__ . '/includes/program_staff_header.php';
                 </label>
             </fieldset>
             <?php endif; ?>
+            <progress id="story-upload-progress" max="100" value="0" hidden aria-label="Upload progress"></progress>
+            <p id="story-upload-status" role="status" aria-live="polite"></p>
             <button type="submit">Save media privately · ব্যক্তিগতভাবে সংরক্ষণ</button>
         </form>
-        <?php if ((int) $story['consent_video_public'] === 1): ?><script src="assets/js/new-applicant-media.js?v=1" defer></script><?php endif; ?>
+        <script src="assets/js/new-applicant-media.js?v=2" defer></script>
         <?php else: ?>
             <p class="notice"><?= $story['published_at'] !== null ? 'Unpublish this story before editing its media.' : 'Save explicit consent for the selected photo or video type before opening the camera or uploading media.' ?></p>
         <?php endif; ?>
