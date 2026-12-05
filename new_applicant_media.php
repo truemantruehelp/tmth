@@ -21,10 +21,8 @@ if (!$item) {
     exit;
 }
 $public = $item['status'] === 'approved' && $item['published_at'] !== null;
-if ($public) {
-    header('Cache-Control: public, max-age=300');
-} else {
-    header('Cache-Control: no-store, private');
+header('Cache-Control: no-store, private, max-age=0');
+if (!$public) {
     $permissions = tmthApplicantPermissions($pdo);
     if (!$permissions['admin'] &&
         (!$permissions['staff'] || (int) $item['created_by'] !== (int) ($_SESSION['user_id'] ?? 0))) {
@@ -45,5 +43,6 @@ if (!in_array($item['mime_type'], $allowedMime, true)) {
 header('Content-Type: ' . $item['mime_type']);
 header('Content-Length: ' . (string) filesize($path));
 header('Content-Disposition: inline; filename="tmth-applicant-media"');
-header("Content-Security-Policy: default-src 'none'; media-src 'self'; img-src 'self'; sandbox");
+header('X-Frame-Options: DENY');
+header('Cross-Origin-Resource-Policy: same-site');
 readfile($path);
