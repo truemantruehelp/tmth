@@ -267,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                     <strong>Login Details:</strong><br>
                                     <small>
                                         Email/Phone: <strong><?php echo htmlspecialchars($_SESSION['user_identifier']); ?></strong><br>
-                                        Use your account to sign in and view your donation dashboard.
+                                        Password: <code>123456</code> — use it to sign in later and change it as soon as possible.
                                     </small>
                                 </div>
                             </div>
