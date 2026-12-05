@@ -154,6 +154,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!tmthStoryCanEdit($current, $permissions)) {
                 throw new InvalidArgumentException('This story is locked for review.');
             }
+            if ($current['published_at'] !== null) {
+                throw new InvalidArgumentException('Unpublish the story before adding media.');
+            }
             if (!(int) $current['consent_recorded']) {
                 throw new InvalidArgumentException('Record the applicant’s consent before adding media.');
             }
@@ -248,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'submit') {
-            if ($permissions['admin'] || (int) $current['created_by'] !== $actorId ||
+            if ((int) $current['created_by'] !== $actorId ||
                 !in_array($current['status'], ['draft', 'rejected'], true)) {
                 throw new InvalidArgumentException('Only the story’s staff owner can submit this draft.');
             }
@@ -470,7 +473,7 @@ include __DIR__ . '/includes/program_staff_header.php';
     <?php endforeach; ?>
 
     <?php if ($canEdit): ?>
-        <?php if ((int) $story['consent_recorded'] === 1 && ((int) $story['consent_photos_public'] === 1 || (int) $story['consent_video_public'] === 1)): ?>
+        <?php if ($story['published_at'] === null && (int) $story['consent_recorded'] === 1 && ((int) $story['consent_photos_public'] === 1 || (int) $story['consent_video_public'] === 1)): ?>
         <h3>Add photos or a video</h3>
         <form method="post" enctype="multipart/form-data" class="workflow-form" id="story-media-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
@@ -500,7 +503,7 @@ include __DIR__ . '/includes/program_staff_header.php';
         </form>
         <?php if ((int) $story['consent_video_public'] === 1): ?><script src="assets/js/new-applicant-media.js?v=1" defer></script><?php endif; ?>
         <?php else: ?>
-            <p class="notice">Save explicit consent for the selected photo or video type before opening the camera or uploading media.</p>
+            <p class="notice"><?= $story['published_at'] !== null ? 'Unpublish this story before editing its media.' : 'Save explicit consent for the selected photo or video type before opening the camera or uploading media.' ?></p>
         <?php endif; ?>
         <form method="post" class="workflow-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
