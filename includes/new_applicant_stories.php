@@ -99,10 +99,23 @@ function tmthApplicantStorePhoto(array $file): array
     if ($resized !== $image) {
         imagedestroy($image);
     }
+    $jpeg = imagecreatetruecolor($width, $height);
+    if (!$jpeg) {
+        imagedestroy($resized);
+        throw new InvalidArgumentException('The selected photo could not be prepared for the website.');
+    }
+    $white = imagecolorallocate($jpeg, 255, 255, 255);
+    imagefill($jpeg, 0, 0, $white);
+    imagecopy($jpeg, $resized, 0, 0, 0, 0, $width, $height);
+    if ($resized !== $image) {
+        imagedestroy($resized);
+    } else {
+        imagedestroy($image);
+    }
     ob_start();
-    $encoded = imagejpeg($resized, null, 82);
+    $encoded = imagejpeg($jpeg, null, 82);
     $output = ob_get_clean();
-    imagedestroy($resized);
+    imagedestroy($jpeg);
     if (!$encoded || !is_string($output) || strlen($output) > 2 * 1024 * 1024) {
         throw new InvalidArgumentException('The processed photo is too large. Choose a smaller image.');
     }
@@ -155,7 +168,7 @@ function tmthApplicantProbeVideo(string $binary, string $path): array
         throw new InvalidArgumentException('Video validation requires FFmpeg or FFprobe with PHP exec enabled. Photos can be uploaded without video tools.');
     }
     $command = escapeshellarg($binary)
-        . ' -v error -show_entries format=duration:stream=codec_type,width,height -of json '
+        . ' -v error -show_entries format=duration:format_tags:stream=codec_type,width,height:stream_tags -of json '
         . escapeshellarg($path) . ' 2>&1';
     exec($command, $output, $status);
     $metadata = $status === 0 ? json_decode(implode("\n", $output), true) : null;
@@ -168,6 +181,17 @@ function tmthApplicantProbeVideo(string $binary, string $path): array
         if ((int) ($stream['width'] ?? 0) < 1 || (int) ($stream['height'] ?? 0) < 1 ||
             (int) $stream['width'] > 640 || (int) $stream['height'] > 640) {
             throw new InvalidArgumentException('Without FFmpeg, video dimensions must be 640 × 640 or smaller. Record in the page or ask the administrator to enable FFmpeg.');
+        }
+    }
+    $tagGroups = [$metadata['format']['tags'] ?? []];
+    foreach ($metadata['streams'] ?? [] as $stream) {
+        $tagGroups[] = $stream['tags'] ?? [];
+    }
+    foreach ($tagGroups as $tags) {
+        foreach (array_keys($tags) as $tag) {
+            if (preg_match('/gps|location|latitude|longitude|address|comment|description/i', (string) $tag)) {
+                throw new InvalidArgumentException('Remove location and personal metadata from this video, or ask the administrator to enable FFmpeg.');
+            }
         }
     }
     return $metadata;
@@ -203,7 +227,8 @@ function tmthApplicantStoreVideo(array $file): array
         !in_array('exec', array_map('trim', explode(',', (string) ini_get('disable_functions'))), true)) {
         $command = escapeshellarg($ffmpeg)
             . ' -nostdin -hide_banner -loglevel error -y -i ' . escapeshellarg($temporary)
-            . ' -t 45 -vf ' . escapeshellarg('scale=640:640:force_original_aspect_ratio=decrease')
+            . ' -t 45 -map_metadata -1 -map_chapters -1'
+            . ' -vf ' . escapeshellarg('scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2')
             . ' -c:v libx264 -preset veryfast -crf 29 -maxrate 600k -bufsize 1200k'
             . ' -c:a aac -b:a 48k -ac 1 -movflags +faststart '
             . escapeshellarg($target) . ' 2>&1';
