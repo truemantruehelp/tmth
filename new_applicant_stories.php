@@ -188,6 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new InvalidArgumentException('Describe the selected photos or video in 5 to 500 characters for accessibility.');
             }
             $savedNames = [];
+            $pdo->beginTransaction();
             try {
                 if ($imageCount) {
                     for ($i = 0; $i < count($images['name']); $i++) {
@@ -215,7 +216,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         VALUES (?, "video", ?, ?, ?, ?, ?)');
                     $insert->execute([$postStoryId, $stored['storage_name'], $stored['mime_type'], $altText, $stored['size_bytes'], $actorId]);
                 }
+                $pdo->commit();
             } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 foreach ($savedNames as $name) {
                     tmthApplicantRemoveFile($name);
                 }
