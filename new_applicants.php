@@ -31,12 +31,12 @@ include __DIR__ . '/includes/header.php';
 <main class="container py-5">
     <header class="mb-4">
         <p class="text-uppercase small fw-bold text-success mb-1">True Man True Help</p>
-        <h1>New Applicants</h1>
-        <p class="lead">Stories shared with the applicants’ consent and reviewed by TMTH.</p>
+        <h1>New Applicants <small lang="bn">নতুন আবেদন</small></h1>
+        <p class="lead">Stories shared with the applicants’ consent and reviewed by TMTH.<br><span lang="bn">আবেদনকারীর সম্মতিতে এবং TMTH-এর পর্যালোচনার পর প্রকাশিত গল্প।</span></p>
     </header>
     <?php if (!$stories): ?>
         <section class="card border-0 shadow-sm"><div class="card-body py-5 text-center">
-            <h2 class="h4">No applicant stories are published yet</h2>
+            <h2 class="h4">No applicant stories are published yet</h2><p lang="bn" class="text-muted">এখনও কোনো আবেদনকারীর গল্প প্রকাশিত হয়নি।</p>
             <p class="text-muted mb-0">Please check back for updates from TMTH.</p>
         </div></section>
     <?php else: ?>
@@ -62,7 +62,7 @@ include __DIR__ . '/includes/header.php';
                             <p class="small text-muted mb-1"><?= programEscape(date('F j, Y', strtotime($story['published_at']))) ?></p>
                             <h2 class="h4"><?= programEscape($story['display_name'] ?: 'TMTH applicant') ?></h2>
                             <p id="story-summary-<?= (int) $story['id'] ?>"><?= nl2br(programEscape($story['summary'])) ?></p>
-                            <a class="btn btn-success align-self-start mt-auto" href="campaigns.php">Support this applicant</a>
+                            <a class="btn btn-success align-self-start mt-auto" href="campaigns.php">Support this applicant · এই আবেদনকারীকে সহায়তা করুন</a>
                         </div>
                     </div>
                 </article>
