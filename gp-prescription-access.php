@@ -59,8 +59,10 @@ if ($posted && $validToken) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>TMTH GP prescription</title>
     <link rel="stylesheet" href="assets/css/program-staff.css">
+<link rel="stylesheet" href="assets/css/site-shell.css?v=20261205">
 </head>
-<body>
+<body class="tmth-print-page">
+<?php include __DIR__ . '/includes/site_nav.php'; ?>
 <main class="wrap">
     <h1>TMTH GP prescription</h1>
     <?php if ($error): ?><p class="notice error" role="alert"><?= programEscape($error) ?></p><?php endif; ?>

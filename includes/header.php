@@ -2041,84 +2041,8 @@ $is_homepage = (basename($_SERVER['PHP_SELF']) == 'index.php');
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js" defer></script>
   <script src="https://unpkg.com/aos@2.3.1/dist/aos.js" defer></script>
   
+<link rel="stylesheet" href="<?php echo SITE_URL; ?>/assets/css/site-shell.css?v=20261205">
 </head>
 <body>
-    <!-- Main Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark navbar-main">
-        <div class="container">
-            <a class="navbar-brand" href="index.php">
-                <i class="fas fa-hands-helping"></i>
-                <?php echo defined('SITE_NAME') ? SITE_NAME : 'TrueManTrueHelp'; ?>
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto">
-                    <li class="nav-item">
-                        <a class="nav-link <?php echo $is_homepage ? 'active' : ''; ?>" href="index.php">Home</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="campaigns.php">Campaigns</a>
-                    </li>
-                    
-                    <li class="nav-item">
-                        <a class="nav-link" href="gallery.php">Gallery</a>
-                    </li>
-                   
-                    <li class="nav-item">
-                        <a class="nav-link" href="#footer-contact">Contact</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="application.php">Application</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="programs.php">GP &amp; Training</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="gp-world-guide.php">GP Guide <span lang="bn">(বাংলা)</span></a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="international_research.php">Research</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="community_comments.php">Comments</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="tmth_chat.php">Chat</a>
-                    </li>
-                </ul>
-                <ul class="navbar-nav">
-                    <?php if (isset($_SESSION['user_id'])): ?>
-                        <li class="nav-item">
-                            <a class="nav-link" href="dashboard.php">
-                                <i class="fas fa-user me-1"></i> Dashboard
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="logout.php">
-                                <i class="fas fa-sign-out-alt me-1"></i> Logout
-                            </a>
-                        </li>
-                    <?php else: ?>
-                        <li class="nav-item">
-                            <a class="nav-link" href="login.php">
-                                <i class="fas fa-sign-in-alt me-1"></i> Login
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="register.php">
-                                <i class="fas fa-user-plus me-1"></i> Register
-                            </a>
-                        </li>
-                    <?php endif; ?>
-                    <li class="nav-item">
-                        <a href="campaigns.php" class="btn btn-warning pulse-constant mt-2 mt-lg-0">
-                            Donate 
-                        </a>
-                    </li>
-                </ul>
-            </div>
-        </div>
-    </nav>
+    <?php include __DIR__ . '/site_nav.php'; ?>
     
