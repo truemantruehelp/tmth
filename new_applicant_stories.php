@@ -384,6 +384,11 @@ if (!$storyId) {
 } else {
     $stories = [];
 }
+} catch (PDOException $exception) {
+    $stories = [];
+    error_log('TMTH applicant story list unavailable');
+    $error = 'Applicant stories are temporarily unavailable. Try again later.';
+}
 
 include __DIR__ . '/includes/program_staff_header.php';
 ?>
