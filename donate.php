@@ -1,6 +1,8 @@
 <?php
 // donate.php - Enhanced with Guest Donation System (Single Field)
 require_once 'includes/config.php';
+require_once 'includes/tmth_assistant.php';
+$guest_checkout = !isLoggedIn();
 
 $campaign_id = $_GET['campaign'] ?? 0;
 $amount = $_GET['amount'] ?? 0;
@@ -143,7 +145,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $_SESSION['donation_amount'] = $amount;
                 $_SESSION['campaign_title'] = $campaign['title'];
                 $_SESSION['payment_method'] = $payment_method;
-                $_SESSION['guest_donation'] = !isLoggedIn(); // Mark if this was a guest donation
+                $_SESSION['guest_donation'] = $guest_checkout; // Mark if this was a guest donation
+                try {
+                    $_SESSION['donor_tracking_code'] = tmthDonorTrackingCode($pdo, (int) $user_id);
+                } catch (PDOException $exception) {
+                    unset($_SESSION['donor_tracking_code']);
+                    error_log('TMTH donor tracking unavailable; apply sql/donor_tracking.sql');
+                }
                 $_SESSION['user_identifier'] = $email_or_phone; // Store for display
                 
             } else {
@@ -232,6 +240,23 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         </div>
                         <?php endif; ?>
                         
+                        <div class="card-body border-top">
+                            <div class="alert alert-success mb-0">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                                    <div>
+                                        <h5 class="alert-heading mb-1"><i class="fas fa-receipt me-2"></i>Your donor reference</h5>
+                                        <?php if (!empty($_SESSION['donor_tracking_code'])): ?>
+                                            <code class="fs-5 fw-bold"><?= htmlspecialchars($_SESSION['donor_tracking_code'], ENT_QUOTES, 'UTF-8') ?></code>
+                                            <p class="small mb-0 mt-1">Keep this code for TMTH support. It is not a password.</p>
+                                        <?php else: ?>
+                                            <p class="mb-0">Your donation is recorded. The donor reference will appear after tracking setup is complete.</p>
+                                        <?php endif; ?>
+                                    </div>
+                                    <a href="donation_history.php" class="btn btn-success"><i class="fas fa-arrow-right me-2"></i>Track all my donations</a>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Guest Account Information -->
                         <?php if(isset($_SESSION['guest_donation']) && $_SESSION['guest_donation']): ?>
                         <div class="card-body border-top">
@@ -242,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                     <strong>Login Details:</strong><br>
                                     <small>
                                         Email/Phone: <strong><?php echo htmlspecialchars($_SESSION['user_identifier']); ?></strong><br>
-                                        Password: <code>123456</code> (You can change this later)
+                                        Use your account to sign in and view your donation dashboard.
                                     </small>
                                 </div>
                             </div>
