@@ -20,7 +20,6 @@ try {
         if (!gpChatRate($pdo, 'ip:' . ($_SERVER['REMOTE_ADDR'] ?? ''), 15)) {
             throw new InvalidArgumentException('Too many requests. Please try again later.');
         }
-        unset($_SESSION['gp_chat_verified'], $_SESSION['gp_chat_challenge']);
         $email = null;
         $account = null;
         if ($action === 'register') {
@@ -39,20 +38,27 @@ try {
             $email = $account['email'] ?? null;
         }
 
-        if ($email && gpChatRate($pdo, 'mail:' . strtolower($email), 4)) {
+        if (!$email) {
+            unset($_SESSION['gp_chat_verified'], $_SESSION['gp_chat_challenge']);
+            $reply = ['error' => 'If a matching doctor account exists, a code can be sent to its registered email. Check the details and try again.'];
+        } elseif (!gpChatRate($pdo, 'mail:' . strtolower($email), 4)) {
+            throw new InvalidArgumentException('Too many verification code requests. Please wait before requesting another code.');
+        } else {
+            unset($_SESSION['gp_chat_verified'], $_SESSION['gp_chat_challenge']);
             $code = (string) random_int(10000000, 99999999);
             $secret = bin2hex(random_bytes(32));
-            if (sendTmthEmail(tmthMailConfig(), $email, 'TMTH doctor verification code',
-                'Your TMTH doctor verification code is ' . $code . '. It expires in 10 minutes.')) {
-                $_SESSION['gp_chat_challenge'] = [
-                    'action' => $action, 'account' => $account, 'secret' => $secret,
-                    'hash' => hash_hmac('sha256', $code, $secret), 'expires' => time() + 600, 'tries' => 0,
-                ];
-            }
+            $_SESSION['gp_chat_challenge'] = [
+                'action' => $action, 'account' => $account, 'secret' => $secret,
+                'hash' => hash_hmac('sha256', $code, $secret), 'expires' => time() + 600, 'tries' => 0,
+            ];
+            $sent = sendTmthEmail(tmthMailConfig(), $email, 'TMTH doctor verification code',
+                'Your TMTH doctor verification code is ' . $code . '. It expires in 10 minutes.');
+            $reply = ['step' => 'code', 'message' => $sent
+                ? ($action === 'register'
+                    ? 'Enter the verification code sent to the email you provided. It expires in 10 minutes. Use the latest code if you requested more than one.'
+                    : 'If we found a matching doctor account, a code was sent to its registered email. Enter the latest code to continue.')
+                : 'Email delivery could not be confirmed. If you received a code, enter it now. Otherwise start the doctor registration or status check again.'];
         }
-        $reply = ['step' => 'code', 'message' => $action === 'register'
-            ? 'Enter the verification code sent to the email you provided. If it does not arrive, check the address and try again later.'
-            : 'If we found a matching doctor account, we sent a code to its registered email. Enter the code to continue.'];
     } elseif ($action === 'verify') {
         $challenge = $_SESSION['gp_chat_challenge'] ?? null;
         $code = (string) filter_input(INPUT_POST, 'code');
