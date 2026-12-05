@@ -50,7 +50,7 @@ function emailServicesGuide(string $email, bool $requirePdf = true): string
     $config = tmthMailConfig();
     $pdf = is_readable(servicesGuidePath()) ? servicesGuidePath() : null;
     if (($requirePdf && $pdf === null) || empty($config['smtp_password']) ||
-        !is_readable(dirname(__DIR__) . '/vendor/autoload.php')) {
+        tmthMailerAutoloadPath() === null) {
         return 'unavailable';
     }
     if (!claimServicesGuideRequest($email, $config['smtp_password'])) {
