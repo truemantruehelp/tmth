@@ -1,6 +1,7 @@
 <?php
 // dashboard.php
 require_once 'includes/config.php';
+require_once 'includes/tmth_assistant.php';
 
 // Redirect to login if not authenticated
 if (!isLoggedIn()) {
@@ -10,39 +11,56 @@ if (!isLoggedIn()) {
 $page_title = "Dashboard";
 include 'includes/header.php';
 
-// Get user stats
-$user_id = $_SESSION['user_id'];
+// Get user stats and a simple donor tracking reference.
+$user_id = (int) $_SESSION['user_id'];
 $total_donations = 0;
 $total_amount = 0;
+$pending_donations = 0;
+$pending_amount = 0;
+$unique_campaigns = 0;
+$tracking_code = null;
 $recent_donations = [];
 
 try {
-    // Get total donations count and amount
     $stmt = $pdo->prepare("
-        SELECT COUNT(*) as total_donations, SUM(amount) as total_amount 
-        FROM donations 
-        WHERE donor_id = ? AND status = 'completed'
+        SELECT
+            SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS total_donations,
+            COALESCE(SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END), 0) AS total_amount,
+            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_donations,
+            COALESCE(SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END), 0) AS pending_amount
+        FROM donations
+        WHERE donor_id = ?
     ");
     $stmt->execute([$user_id]);
-    $stats = $stmt->fetch(PDO::FETCH_ASSOC);
-    
-    $total_donations = $stats['total_donations'] ?? 0;
-    $total_amount = $stats['total_amount'] ?? 0;
+    $stats = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-    // Get recent donations
+    $total_donations = (int) ($stats['total_donations'] ?? 0);
+    $total_amount = (float) ($stats['total_amount'] ?? 0);
+    $pending_donations = (int) ($stats['pending_donations'] ?? 0);
+    $pending_amount = (float) ($stats['pending_amount'] ?? 0);
+
+    $stmt = $pdo->prepare("SELECT COUNT(DISTINCT campaign_id) FROM donations WHERE donor_id = ? AND status = 'completed' AND campaign_id IS NOT NULL");
+    $stmt->execute([$user_id]);
+    $unique_campaigns = (int) $stmt->fetchColumn();
+
     $stmt = $pdo->prepare("
-        SELECT d.*, c.title as campaign_title, c.image as campaign_image
-        FROM donations d 
-        LEFT JOIN campaigns c ON d.campaign_id = c.id 
-        WHERE d.donor_id = ? 
-        ORDER BY d.created_at DESC 
+        SELECT d.*, c.title AS campaign_title, c.image AS campaign_image
+        FROM donations d
+        LEFT JOIN campaigns c ON d.campaign_id = c.id
+        WHERE d.donor_id = ?
+        ORDER BY d.created_at DESC, d.id DESC
         LIMIT 5
     ");
     $stmt->execute([$user_id]);
     $recent_donations = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-} catch(PDOException $e) {
-    error_log("Dashboard error: " . $e->getMessage());
+    try {
+        $tracking_code = tmthDonorTrackingCode($pdo, $user_id);
+    } catch (PDOException $exception) {
+        error_log('TMTH donor tracking is unavailable; apply sql/donor_tracking.sql');
+    }
+} catch (PDOException $e) {
+    error_log('Dashboard donation summary lookup failed');
 }
 ?>
 
@@ -108,10 +126,7 @@ try {
                             <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
                                 Campaigns Supported</div>
                             <div class="h5 mb-0 font-weight-bold text-gray-800">
-                                <?php 
-                                $unique_campaigns = array_unique(array_column($recent_donations, 'campaign_id'));
-                                echo count($unique_campaigns);
-                                ?>
+                                <?php echo $unique_campaigns; ?>
                             </div>
                         </div>
                         <div class="col-auto">
@@ -142,6 +157,34 @@ try {
                             <i class="fas fa-calendar fa-2x text-gray-300"></i>
                         </div>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4 donor-tracking-card">
+        <div class="card-body p-4">
+            <div class="row align-items-center g-3">
+                <div class="col-md">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="donor-tracking-icon"><i class="fas fa-receipt"></i></span>
+                        <div>
+                            <h2 class="h5 mb-1">Your donation tracking</h2>
+                            <p class="text-muted mb-0">Open your complete donation history and see confirmed totals and pending verification.</p>
+                        </div>
+                    </div>
+                    <?php if ($tracking_code): ?>
+                    <div class="mt-3">
+                        <span class="small text-muted">Your donor reference</span>
+                        <code class="donor-reference ms-2"><?= htmlspecialchars($tracking_code, ENT_QUOTES, 'UTF-8') ?></code>
+                        <span class="small text-muted ms-2">Keep this for TMTH support. Sign in is required to view your records.</span>
+                    </div>
+                    <?php else: ?>
+                    <p class="small text-muted mt-3 mb-0">The tracking reference will appear here after the database migration is applied.</p>
+                    <?php endif; ?>
+                </div>
+                <div class="col-md-auto">
+                    <a href="donation_history.php" class="btn btn-primary px-4"><i class="fas fa-arrow-right me-2"></i>Track my donations</a>
                 </div>
             </div>
         </div>
@@ -191,7 +234,7 @@ try {
                                         <td class="font-weight-bold text-success">৳<?php echo number_format($donation['amount'], 2); ?></td>
                                         <td><?php echo date('M j, Y', strtotime($donation['created_at'])); ?></td>
                                         <td>
-                                            <span class="badge bg-success">Completed</span>
+                                            <span class="badge bg-<?php echo $donation['status'] === 'completed' ? 'success' : ($donation['status'] === 'pending' ? 'warning text-dark' : 'secondary'); ?>"><?php echo htmlspecialchars(ucfirst($donation['status'])); ?></span>
                                         </td>
                                         <td>
                                             <a href="campaign.php?id=<?php echo $donation['campaign_id']; ?>" class="btn btn-sm btn-outline-primary">
@@ -304,7 +347,31 @@ try {
 
 <style>
 .dashboard-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #145c45 0%, #249c75 56%, #f3a82c 145%);
+}
+.donor-tracking-card {
+    border-radius: 1rem;
+    background: linear-gradient(110deg, #f4fbf7 0%, #ffffff 72%);
+}
+.donor-tracking-icon {
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    place-items: center;
+    border-radius: 50%;
+    color: #fff;
+    background: linear-gradient(135deg, #17694e, #35b080);
+    font-size: 1.2rem;
+}
+.donor-reference {
+    display: inline-block;
+    padding: .4rem .75rem;
+    border-radius: .5rem;
+    background: #e9f6ef;
+    color: #145c45;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: .08em;
 }
 
 .border-left-primary {

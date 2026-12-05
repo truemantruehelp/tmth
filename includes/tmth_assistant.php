@@ -3,14 +3,50 @@ require_once __DIR__ . '/program_access.php';
 
 function tmthDonorAccount(PDO $pdo): ?int
 {
-    if (!isLoggedIn() || empty($_SESSION['password_authenticated']) || isGuestUser()) {
+    if (!isLoggedIn() || (empty($_SESSION['password_authenticated']) && !isGuestUser())) {
         return null;
     }
 
     $id = (int) ($_SESSION['user_id'] ?? 0);
-    $query = $pdo->prepare('SELECT id FROM users WHERE id = ? AND status = ? AND COALESCE(is_guest, 0) = 0');
-    $query->execute([$id, 'active']);
+    if ($id < 1) {
+        return null;
+    }
+
+    $query = $pdo->prepare(
+        'SELECT id FROM users WHERE id = ? AND status = ? AND role = ?'
+    );
+    $query->execute([$id, 'active', 'user']);
     return $query->fetchColumn() ? $id : null;
+}
+
+function tmthDonorTrackingCode(PDO $pdo, int $id): string
+{
+    $alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    for ($attempt = 0; $attempt < 12; $attempt++) {
+        $partA = '';
+        $partB = '';
+        for ($i = 0; $i < 4; $i++) {
+            $partA .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            $partB .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+        $code = 'TMTH-' . $partA . '-' . $partB;
+
+        $insert = $pdo->prepare(
+            'INSERT IGNORE INTO tmth_donor_tracking (user_id, tracking_code) VALUES (?, ?)'
+        );
+        $insert->execute([$id, $code]);
+
+        $lookup = $pdo->prepare(
+            'SELECT tracking_code FROM tmth_donor_tracking WHERE user_id = ?'
+        );
+        $lookup->execute([$id]);
+        $saved = $lookup->fetchColumn();
+        if (is_string($saved) && $saved !== '') {
+            return $saved;
+        }
+    }
+
+    throw new RuntimeException('Unable to create a donor tracking reference.');
 }
 
 function tmthDonorRecords(PDO $pdo, int $id, int $limit, int $offset = 0): array
