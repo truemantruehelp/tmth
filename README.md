@@ -109,14 +109,14 @@ content.
   per uploaded video, five photos per story, 24 megapixels per input image,
   1,600 pixels on the longest processed image edge, an 8 MB processed-video
   ceiling, and a 45-second maximum video duration.
-- FFmpeg is optional for small browser-recorded videos. When an executable
-  FFmpeg is available at a detected path, or configured with
-  `TMTH_FFMPEG_BIN`, the server re-encodes clips to MP4/H.264/AAC and rejects
-  failed/oversized output. If cPanel does not provide FFmpeg, the browser
-  recorder creates a low-bitrate clip; the server accepts only MP4/WebM files
-  up to 8 MB and rejects larger or MOV uploads with an instruction to enable
-  FFmpeg or record a smaller clip. It does not claim a fallback upload was
-  server-compressed.
+- When an executable FFmpeg is available at a detected path, or configured
+  with `TMTH_FFMPEG_BIN`, the server re-encodes clips to MP4/H.264/AAC, caps
+  output at 8 MB, and rejects failed output. Without FFmpeg, an executable
+  FFprobe (detected automatically or configured with `TMTH_FFPROBE_BIN`) and
+  PHP `exec` are required to verify video duration and dimensions. In this
+  fallback, only MP4/WebM clips up to 8 MB and 45 seconds at 640 × 640 or
+  smaller are accepted; the server does not claim to have re-encoded them.
+  Without either tool, use photos or ask the host to enable FFmpeg/FFprobe.
 - The public media endpoint reads only safe generated filenames from the
   private directory, checks publication state on each request, sends
   `nosniff`, and disables caching so a withdrawal is reflected promptly.
