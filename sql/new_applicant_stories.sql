@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS tmth_applicant_story_media (
     media_type ENUM('photo','video') NOT NULL,
     storage_name VARCHAR(80) NOT NULL,
     mime_type VARCHAR(40) NOT NULL,
+    alt_text VARCHAR(500) NOT NULL DEFAULT '',
     size_bytes INT UNSIGNED NOT NULL,
     sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     created_by INT NOT NULL,
