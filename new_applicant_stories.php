@@ -34,7 +34,7 @@ function tmthStoryEsc($value): string
 function tmthStoryCanEdit(array $story, array $permissions): bool
 {
     return $permissions['admin'] ||
-        ((int) $story['created_by'] === (int) $_SESSION['user_id'] && in_array($story['status'], ['draft', 'rejected'], true));
+        ((int) $story['created_by'] === (int) $_SESSION['user_id'] && in_array($story['status'], ['draft', 'submitted', 'rejected'], true));
 }
 
 function tmthStoryPublishable(PDO $pdo, int $id): bool
@@ -129,10 +129,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $wasPublished = $current['published_at'] !== null;
+            $wasSubmitted = $current['status'] === 'submitted';
             $update = $pdo->prepare('UPDATE tmth_applicant_stories SET application_id = ?, display_name = ?, summary = ?,
                 consent_recorded = ?, consent_method = ?, consent_recorded_by = ?, consent_recorded_at = ?,
                 consent_summary_public = ?, consent_photos_public = ?, consent_video_public = ?,
-                status = IF(published_at IS NULL, status, "approved"), published_at = NULL,
+                status = CASE WHEN published_at IS NOT NULL THEN "approved" WHEN status = "submitted" THEN "draft" ELSE status END,
+                published_at = NULL,
                 privacy_reviewed_by = NULL, privacy_reviewed_at = NULL, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?');
             $update->execute([$applicationId ?: null, $displayName, $summary, (int) $recorded,
@@ -141,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             tmthApplicantAudit($pdo, $postStoryId, $actorId, 'edit');
             $_SESSION['tmth_applicant_story_message'] = $wasPublished
                 ? 'Changes saved. The story is unpublished and must be reviewed again.'
-                : 'Draft saved.';
+                : ($wasSubmitted ? 'Changes saved to a private draft. Submit it again for administrator review.' : 'Draft saved.');
             header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
             exit;
         }
