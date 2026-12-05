@@ -51,6 +51,8 @@ try {
                 'action' => $action, 'account' => $account, 'secret' => $secret,
                 'hash' => hash_hmac('sha256', $code, $secret), 'expires' => time() + 600, 'tries' => 0,
             ];
+            // Persist the challenge before SMTP can time out or close the request.
+            session_write_close();
             $sent = sendTmthEmail(tmthMailConfig(), $email, 'TMTH doctor verification code',
                 'Your TMTH doctor verification code is ' . $code . '. It expires in 10 minutes.');
             $reply = ['step' => 'code', 'message' => $sent
