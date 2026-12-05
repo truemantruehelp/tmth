@@ -139,7 +139,7 @@ function tmthApplicantFfmpeg(): ?string
     if ($configured && is_executable($configured)) {
         return $configured;
     }
-    foreach (['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/bin/ffmpeg'] as $candidate) {
+    foreach (['/bin/ffmpeg', '/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/bin/ffmpeg'] as $candidate) {
         if (is_executable($candidate)) {
             return $candidate;
         }
@@ -153,7 +153,7 @@ function tmthApplicantFfprobe(): ?string
     if ($configured && is_executable($configured)) {
         return $configured;
     }
-    foreach (['/usr/bin/ffprobe', '/usr/local/bin/ffprobe', '/opt/bin/ffprobe'] as $candidate) {
+    foreach (['/bin/ffprobe', '/usr/bin/ffprobe', '/usr/local/bin/ffprobe', '/opt/bin/ffprobe'] as $candidate) {
         if (is_executable($candidate)) {
             return $candidate;
         }
