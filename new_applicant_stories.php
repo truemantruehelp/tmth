@@ -491,7 +491,7 @@ include __DIR__ . '/includes/program_staff_header.php';
             <fieldset>
                 <legend>Record a short video or upload one</legend>
                 <video id="story-camera-preview" autoplay muted playsinline hidden style="max-width:min(100%,36rem);height:auto"></video>
-                <p id="story-recording-status" role="status">Use Record video for a compressed 45-second clip. Uploads are limited to 25 MB; without FFmpeg, clips must be under 8 MB.</p>
+                <p id="story-recording-status" role="status">Use Record video for a compressed 45-second clip. Uploads are limited to 25 MB; without FFmpeg, clips must be under 8 MB and the server needs FFprobe to verify them.</p>
                 <button type="button" id="story-start-recording">Start camera</button>
                 <button type="button" id="story-stop-recording" disabled>Stop and use clip</button>
                 <label>Or choose a video file
