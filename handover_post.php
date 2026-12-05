@@ -143,10 +143,12 @@ if ($draftId) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TMTH handover photo</title>
 <link rel="stylesheet" href="assets/css/program-staff.css">
+<link rel="stylesheet" href="assets/css/site-shell.css?v=20261205">
 </head>
-<body>
+<body class="tmth-workflow-page">
+<?php include __DIR__ . '/includes/site_nav.php'; ?>
 <main class="wrap">
-<nav><a href="tmth_chat.php">TMTH Assistant</a> · <a href="gallery.php#handover-posts">Public gallery</a></nav>
+
 <h1><?= $draftId ? 'Review handover post' : 'New handover photo' ?></h1>
 <?php if ($error): ?><p class="notice error" role="alert"><?= programEscape($error) ?></p><?php endif; ?>
 <?php if ($draftId): ?>

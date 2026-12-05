@@ -36,7 +36,7 @@ try {
 
 include 'includes/header.php';
 ?>
-<link rel="stylesheet" href="assets/css/home.css?v=20261130">
+<link rel="stylesheet" href="assets/css/home.css?v=20261205">
 <main id="main-content" class="tmth-home">
     <section class="home-hero" aria-labelledby="home-title">
         <div class="container home-hero-grid">

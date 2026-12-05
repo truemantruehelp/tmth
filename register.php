@@ -433,15 +433,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         .auth-body > *:nth-child(6) { animation-delay: 0.5s; }
         .auth-body > *:nth-child(7) { animation-delay: 0.6s; }
     </style>
+<link rel="stylesheet" href="assets/css/site-shell.css?v=20261205">
 </head>
 
-<body>
+<body class="tmth-auth-page">
     <!-- Back to Home Link -->
-    <div class="back-home">
-        <a href="index.php">
-            <i class="fas fa-arrow-left"></i> Back to Home
-        </a>
-    </div>
+    <?php include __DIR__ . '/includes/site_nav.php'; ?>
 
     <!-- Main Auth Container -->
     <div class="auth-container">
