@@ -76,7 +76,7 @@ include 'includes/header.php';
                             <div class="home-card-body">
                                 <p class="home-kicker"><?= programEscape(date('F j, Y', strtotime($applicantStory['published_at']))) ?></p>
                                 <h3><?= programEscape($applicantStory['display_name'] ?: 'TMTH applicant') ?></h3>
-                                <p><?= programEscape(mb_strimwidth((string) $applicantStory['summary'], 0, 220, '…', 'UTF-8')) ?></p>
+                                <p><?= programEscape((function_exists('mb_strimwidth') ? mb_strimwidth((string) $applicantStory['summary'], 0, 220, '…', 'UTF-8') : substr((string) $applicantStory['summary'], 0, 217) . '…')) ?></p>
                                 <a class="home-arrow" href="new_applicants.php">Read story <span aria-hidden="true">→</span></a>
                             </div>
                         </article>
