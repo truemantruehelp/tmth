@@ -116,6 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insert->execute([$applicationId ?: null, $actorId, $displayName, $summary, (int) $recorded,
                     $recorded ? $method : null, $consentBy, $consentAt, (int) $summaryConsent, (int) $photoConsent, (int) $videoConsent]);
                 $newId = (int) $pdo->lastInsertId();
+                tmthApplicantAudit($pdo, $newId, $actorId, 'create');
                 $_SESSION['tmth_applicant_story_message'] = 'Private draft created. Add approved media, then submit it for review.';
                 header('Location: new_applicant_stories.php?id=' . $newId, true, 303);
                 exit;
@@ -131,6 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $update->execute([$applicationId ?: null, $displayName, $summary, (int) $recorded,
                 $recorded ? $method : null, $consentBy, $consentAt, (int) $summaryConsent,
                 (int) $photoConsent, (int) $videoConsent, $postStoryId]);
+            tmthApplicantAudit($pdo, $postStoryId, $actorId, 'edit');
             $_SESSION['tmth_applicant_story_message'] = $wasPublished
                 ? 'Changes saved. The story is unpublished and must be reviewed again.'
                 : 'Draft saved.';
@@ -172,6 +174,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($hasVideo && (int) ($existing['video'] ?? 0) > 0) {
                 throw new InvalidArgumentException('Remove the existing video before adding another.');
             }
+            $altText = trim((string) filter_input(INPUT_POST, 'alt_text'));
+            if (!preg_match('/\A[^\x00]{5,500}\z/us', $altText)) {
+                throw new InvalidArgumentException('Describe the selected photos or video in 5 to 500 characters for accessibility.');
+            }
             $savedNames = [];
             try {
                 if ($imageCount) {
@@ -187,18 +193,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $stored = tmthApplicantStorePhoto($file);
                         $savedNames[] = $stored['storage_name'];
                         $insert = $pdo->prepare('INSERT INTO tmth_applicant_story_media
-                            (story_id, media_type, storage_name, mime_type, size_bytes, created_by)
-                            VALUES (?, "photo", ?, ?, ?, ?)');
-                        $insert->execute([$postStoryId, $stored['storage_name'], $stored['mime_type'], $stored['size_bytes'], $actorId]);
+                            (story_id, media_type, storage_name, mime_type, alt_text, size_bytes, created_by)
+                            VALUES (?, "photo", ?, ?, ?, ?, ?)');
+                        $insert->execute([$postStoryId, $stored['storage_name'], $stored['mime_type'], $altText, $stored['size_bytes'], $actorId]);
                     }
                 }
                 if ($hasVideo) {
                     $stored = tmthApplicantStoreVideo($video);
                     $savedNames[] = $stored['storage_name'];
                     $insert = $pdo->prepare('INSERT INTO tmth_applicant_story_media
-                        (story_id, media_type, storage_name, mime_type, size_bytes, created_by)
-                        VALUES (?, "video", ?, ?, ?, ?)');
-                    $insert->execute([$postStoryId, $stored['storage_name'], $stored['mime_type'], $stored['size_bytes'], $actorId]);
+                        (story_id, media_type, storage_name, mime_type, alt_text, size_bytes, created_by)
+                        VALUES (?, "video", ?, ?, ?, ?, ?)');
+                    $insert->execute([$postStoryId, $stored['storage_name'], $stored['mime_type'], $altText, $stored['size_bytes'], $actorId]);
                 }
             } catch (Throwable $exception) {
                 foreach ($savedNames as $name) {
@@ -206,6 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 throw $exception;
             }
+            tmthApplicantAudit($pdo, $postStoryId, $actorId, 'add_media');
             $_SESSION['tmth_applicant_story_message'] = 'Media saved privately to the draft.';
             header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
             exit;
@@ -228,6 +235,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $delete = $pdo->prepare('DELETE FROM tmth_applicant_story_media WHERE id = ?');
             $delete->execute([$row['id']]);
             tmthApplicantRemoveFile($row['storage_name']);
+            tmthApplicantAudit($pdo, $postStoryId, $actorId, 'remove_media');
             $_SESSION['tmth_applicant_story_message'] = 'Media removed from the draft.';
             header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
             exit;
@@ -244,6 +252,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $update = $pdo->prepare('UPDATE tmth_applicant_stories SET status = "submitted", rejection_note = NULL,
                 privacy_reviewed_by = NULL, privacy_reviewed_at = NULL WHERE id = ?');
             $update->execute([$postStoryId]);
+            tmthApplicantAudit($pdo, $postStoryId, $actorId, 'submit');
             $_SESSION['tmth_applicant_story_message'] = 'Submitted for administrator review.';
             header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
             exit;
@@ -309,6 +318,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             throw new InvalidArgumentException('Choose a valid story action.');
         }
+        tmthApplicantAudit($pdo, $postStoryId, $actorId, $action);
         header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
         exit;
     } catch (InvalidArgumentException $exception) {
@@ -329,20 +339,13 @@ if ($storyId) {
         http_response_code(404);
         exit('Story not found.');
     }
-    $query = $pdo->prepare('SELECT id, media_type, mime_type, size_bytes, storage_name FROM tmth_applicant_story_media
+    $query = $pdo->prepare('SELECT id, media_type, mime_type, alt_text, size_bytes, storage_name FROM tmth_applicant_story_media
         WHERE story_id = ? ORDER BY sort_order, id');
     $query->execute([$storyId]);
     $media = $query->fetchAll(PDO::FETCH_ASSOC);
 }
 
 try {
-    $applications = $pdo->query('SELECT id, name, fund_purpose, status, application_date
-        FROM applications ORDER BY id DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
-} catch (PDOException $exception) {
-    $applications = [];
-    error_log('TMTH applicant story application picker unavailable');
-}
-
 if (!$storyId) {
     if ($permissions['admin']) {
         $query = $pdo->query('SELECT s.id, s.display_name, s.summary, s.status, s.created_at, s.updated_at, u.name AS staff_name
@@ -393,7 +396,7 @@ include __DIR__ . '/includes/program_staff_header.php';
             <?php foreach ($stories as $item): ?>
                 <tr>
                     <th scope="row"><a href="new_applicant_stories.php?id=<?= (int) $item['id'] ?>"><?= tmthStoryEsc($item['display_name']) ?></a></th>
-                    <td><?= tmthStoryEsc(mb_strimwidth((string) $item['summary'], 0, 110, '…', 'UTF-8')) ?></td>
+                    <td><?= tmthStoryEsc((function_exists('mb_strimwidth') ? mb_strimwidth((string) $item['summary'], 0, 110, '…', 'UTF-8') : substr((string) $item['summary'], 0, 107) . '…')) ?></td>
                     <td><?= tmthStoryEsc(ucfirst($item['status'])) ?></td>
                     <td><?= tmthStoryEsc($item['updated_at']) ?></td>
                     <td><?= tmthStoryEsc($item['staff_name']) ?></td>
@@ -436,13 +439,13 @@ include __DIR__ . '/includes/program_staff_header.php';
     <?php foreach ($media as $item): ?>
         <article class="workflow-record">
             <?php if ($item['media_type'] === 'photo'): ?>
-                <img src="new_applicant_media.php?media=<?= (int) $item['id'] ?>" alt="Private applicant story photo preview" style="max-width:min(100%,36rem);height:auto">
+                <img src="new_applicant_media.php?media=<?= (int) $item['id'] ?>" alt="<?= tmthStoryEsc($item['alt_text']) ?>" style="max-width:min(100%,36rem);height:auto">
             <?php else: ?>
                 <video controls playsinline preload="metadata" style="max-width:min(100%,36rem);height:auto">
                     <source src="new_applicant_media.php?media=<?= (int) $item['id'] ?>" type="<?= tmthStoryEsc($item['mime_type']) ?>">
                 </video>
             <?php endif; ?>
-            <p><?= tmthStoryEsc($item['media_type'] === 'photo' ? 'Photo' : 'Video') ?> · <?= number_format((int) $item['size_bytes'] / 1048576, 2) ?> MB</p>
+            <p><?= tmthStoryEsc($item['alt_text']) ?><br><?= tmthStoryEsc($item['media_type'] === 'photo' ? 'Photo' : 'Video') ?> · <?= number_format((int) $item['size_bytes'] / 1048576, 2) ?> MB</p>
             <?php if ($canEdit || $permissions['admin']): ?>
                 <form method="post">
                     <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
@@ -460,6 +463,9 @@ include __DIR__ . '/includes/program_staff_header.php';
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
             <input type="hidden" name="story_id" value="<?= (int) $storyId ?>">
             <input type="hidden" name="action" value="add_media">
+            <label>Media description for accessibility (5–500 characters; describe each selected photo or the video) 
+                <textarea name="alt_text" minlength="5" maxlength="500" rows="2" required></textarea>
+            </label>
             <label>Take or upload up to five photos (maximum 10 MB each; saved as compressed JPEG)
                 <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" capture="environment" multiple>
             </label>
