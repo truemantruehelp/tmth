@@ -307,6 +307,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $query = $pdo->prepare('SELECT storage_name FROM tmth_applicant_story_media WHERE story_id = ?');
             $query->execute([$postStoryId]);
             $names = $query->fetchAll(PDO::FETCH_COLUMN);
+            tmthApplicantAudit($pdo, $postStoryId, $actorId, 'delete');
             $delete = $pdo->prepare('DELETE FROM tmth_applicant_stories WHERE id = ?');
             $delete->execute([$postStoryId]);
             foreach ($names as $name) {
