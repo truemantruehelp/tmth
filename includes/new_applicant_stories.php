@@ -1,5 +1,17 @@
 <?php
 
+function tmthApplicantAudit(PDO $pdo, ?int $storyId, int $actorId, string $action): void
+{
+    try {
+        $query = $pdo->prepare(
+            'INSERT INTO tmth_applicant_story_audit (story_id, actor_id, action) VALUES (?, ?, ?)'
+        );
+        $query->execute([$storyId, $actorId, $action]);
+    } catch (Throwable $exception) {
+        error_log('TMTH applicant story audit write failed');
+    }
+}
+
 function tmthApplicantPermissions(PDO $pdo): array
 {
     $authenticated = isLoggedIn() && !empty($_SESSION['password_authenticated']) && !isGuestUser();
@@ -154,7 +166,7 @@ function tmthApplicantStoreVideo(array $file): array
             . ' -nostdin -hide_banner -loglevel error -y -i ' . escapeshellarg($temporary)
             . ' -t 45 -vf ' . escapeshellarg('scale=640:640:force_original_aspect_ratio=decrease')
             . ' -c:v libx264 -preset veryfast -crf 29 -maxrate 600k -bufsize 1200k'
-            . ' -c:a aac -b:a 48k -ac 1 -movflags +faststart -fs 8388608 '
+            . ' -c:a aac -b:a 48k -ac 1 -movflags +faststart '
             . escapeshellarg($target) . ' 2>&1';
         exec($command, $output, $status);
         @unlink($temporary);
