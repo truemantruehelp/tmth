@@ -15,7 +15,8 @@
             <?php if (($access ?? null) === 'gp'): ?>
                 <a href="gp_dashboard.php">Doctor dashboard</a>
             <?php endif; ?>
-            <a href="program_requests.php">Requests</a>
+            <?php if (in_array(($access ?? null), ['gp', 'training', 'admin'], true)): ?><a href="program_requests.php">Requests</a><?php endif; ?>
+            <?php if (!empty($canManageApplicantStories)): ?><a href="new_applicant_stories.php">New Applicant Stories</a><?php endif; ?>
             <?php if (($access ?? null) === 'gp'): ?>
                 <a href="gp_patient.php">Patient lookup</a>
                 <a href="gp_doctors.php">My doctor profile</a>

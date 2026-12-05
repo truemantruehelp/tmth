@@ -24,6 +24,12 @@
                     <span class="sidebar-text">Campaigns</span>
                 </a>
             </li>
+            <li class="nav-item">
+                <a class="nav-link text-white <?php echo basename($_SERVER['PHP_SELF']) == 'new_applicant_stories.php' ? 'active' : ''; ?>" href="../new_applicant_stories.php">
+                    <i class="fas fa-photo-video me-2"></i>
+                    <span class="sidebar-text">New Applicant Stories</span>
+                </a>
+            </li>
             
             
             <!-- Add other menu items similarly -->

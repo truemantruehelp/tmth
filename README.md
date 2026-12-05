@@ -73,3 +73,79 @@ events in **Record a completed activity** using a unique evidence reference.
 Completed projects come from campaigns with an explicit Completed status.
 The homepage displays the earliest recorded dates where available. Missing
 historical records require manual reconciliation before they contribute.
+
+
+## New Applicants story workflow
+
+Back up the production database and site before releasing this feature. Apply
+`sql/new_applicant_stories.sql` to the existing TMTH database **before** copying
+the new PHP files. The migration is additive and creates the story, media,
+staff-permission and action-audit tables. Do not import a development database
+dump. Preserve the hosting account's `includes/config.php` and existing uploads.
+
+Administrators manage access from **Admin → Programme staff access**. Assign
+**Applicant story staff** only to individually authorized, active TMTH accounts;
+it is a separate permission from GP and training. Assigned story staff can
+create and edit their own private drafts. Administrators review all stories,
+approve or return them, complete the privacy review, and publish approved
+stories with the applicant's separately recorded consent for the summary and
+each selected media type. A withdrawal action unpublishes immediately and
+disables public media delivery. Public pages show only approved, published
+content.
+
+### Hosting and media requirements
+
+- Use PHP 8.0 or later, PDO MySQL, the PHP Fileinfo extension, and PHP GD.
+  HTTPS is required for browser camera access.
+- The default private media directory is
+  `/home/tmthstor/tmth-applicant-media`, outside `public_html`. PHP must be
+  able to create and write that directory. If the account's home path differs,
+  set `TMTH_APPLICANT_MEDIA_DIR` to a writable directory outside the document
+  root through the hosting PHP environment. Never place this folder under a
+  public web directory.
+- Set PHP upload limits to at least `upload_max_filesize=25M`,
+  `post_max_size=64M`, `max_file_uploads=6`, `memory_limit=256M`, and
+  `max_execution_time=120`. The application enforces 10 MB per photo, 25 MB
+  per uploaded video, five photos per story, 24 megapixels per input image,
+  1,600 pixels on the longest processed image edge, an 8 MB processed-video
+  ceiling, and a 45-second maximum video duration.
+- When an executable FFmpeg is available at a detected path, or configured
+  with `TMTH_FFMPEG_BIN`, the server re-encodes clips to MP4/H.264/AAC, caps
+  output at 8 MB, and rejects failed output. Without FFmpeg, an executable
+  FFprobe (detected automatically or configured with `TMTH_FFPROBE_BIN`) and
+  PHP `exec` are required to verify video duration and dimensions. In this
+  fallback, only MP4/WebM clips up to 8 MB and 45 seconds at 640 × 640 or
+  smaller are accepted; the server does not claim to have re-encoded them.
+  Without either tool, use photos or ask the host to enable FFmpeg/FFprobe.
+- The public media endpoint reads only safe generated filenames from the
+  private directory, checks publication state on each request, sends
+  `nosniff`, and disables caching so a withdrawal is reflected promptly.
+  Images are resized and re-encoded as JPEG, which removes EXIF/GPS metadata.
+- cPanel shared hosting may disable FFmpeg, PHP `exec`, custom PHP environment
+  variables, or large request bodies. Check **MultiPHP INI Editor** for upload
+  and memory settings. If the default home-directory path is not writable, ask
+  the hosting provider for a private writable directory outside the document
+  root. Do not work around this by making private media publicly accessible.
+
+### Release steps
+
+1. Back up the current site and database.
+2. Import `sql/new_applicant_stories.sql` in cPanel **phpMyAdmin** against the
+   existing TMTH database.
+3. Pull the reviewed release into the existing document root and install the
+   locked PHP dependencies if required:
+   ```sh
+   cd /home/tmthstor/public_html
+   git pull --ff-only origin main
+   composer install --no-dev --prefer-dist --optimize-autoloader
+   ```
+4. Confirm the private media directory is outside the document root and
+   writable by PHP. Check the hosting PHP limits and test photo processing.
+   If FFmpeg is installed, configure `TMTH_FFMPEG_BIN` when it is not at a
+   detected path.
+5. In the admin area, assign the new permission to approved staff. Create a
+   private test draft and review the public page and withdrawal behavior before
+   using real applicant media.
+
+Applying the migration and updating the repository does not by itself deploy
+files to the live website. Review and schedule the live release separately.
