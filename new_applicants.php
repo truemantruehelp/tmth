@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/program_access.php';
 
 $page_title = 'New Applicants | True Man True Help';
 $stories = [];
@@ -12,7 +13,7 @@ try {
     if ($stories) {
         $ids = array_map(static fn(array $story): int => (int) $story['id'], $stories);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $mediaQuery = $pdo->prepare("SELECT id, story_id, media_type, mime_type, sort_order
+        $mediaQuery = $pdo->prepare("SELECT id, story_id, media_type, mime_type, alt_text, sort_order
             FROM tmth_applicant_story_media WHERE story_id IN ($placeholders)
             ORDER BY sort_order, id");
         $mediaQuery->execute($ids);
@@ -47,10 +48,11 @@ include __DIR__ . '/includes/header.php';
                             <?php if ($item['media_type'] === 'photo'): ?>
                                 <img class="card-img-top" loading="lazy"
                                      src="new_applicant_media.php?media=<?= (int) $item['id'] ?>"
-                                     alt="Photo shared with permission by <?= programEscape($story['display_name']) ?>">
+                                     alt="<?= programEscape($item['alt_text']) ?>">
                             <?php else: ?>
                                 <video class="w-100 bg-dark" controls playsinline preload="metadata"
-                                       aria-label="Applicant story video for <?= programEscape($story['display_name']) ?>">
+                                       aria-label="Applicant story video for <?= programEscape($story['display_name']) ?>"
+                                       aria-describedby="story-summary-<?= (int) $story['id'] ?>">
                                     <source src="new_applicant_media.php?media=<?= (int) $item['id'] ?>"
                                             type="<?= programEscape($item['mime_type']) ?>">
                                 </video>
@@ -59,8 +61,8 @@ include __DIR__ . '/includes/header.php';
                         <div class="card-body d-flex flex-column">
                             <p class="small text-muted mb-1"><?= programEscape(date('F j, Y', strtotime($story['published_at']))) ?></p>
                             <h2 class="h4"><?= programEscape($story['display_name'] ?: 'TMTH applicant') ?></h2>
-                            <p><?= nl2br(programEscape($story['summary'])) ?></p>
-                            <a class="btn btn-success align-self-start mt-auto" href="campaigns.php">Support TMTH applicants</a>
+                            <p id="story-summary-<?= (int) $story['id'] ?>"><?= nl2br(programEscape($story['summary'])) ?></p>
+                            <a class="btn btn-success align-self-start mt-auto" href="campaigns.php">Support this applicant</a>
                         </div>
                     </div>
                 </article>
