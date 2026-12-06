@@ -550,7 +550,7 @@ include __DIR__ . '/includes/program_staff_header.php';
             <p id="story-upload-status" role="status" aria-live="polite"></p>
             <button type="submit">Save media privately · ব্যক্তিগতভাবে সংরক্ষণ</button>
         </form>
-        <script src="assets/js/new-applicant-media.js?v=5" defer></script>
+        <script src="assets/js/new-applicant-media.js?v=6" defer></script>
         <?php else: ?>
             <p class="notice"><?= $story['published_at'] !== null ? 'Unpublish this story before editing its media.' : 'Save explicit consent for the selected photo or video type before opening the camera or uploading media.' ?></p>
         <?php endif; ?>
