@@ -22,7 +22,7 @@
                 <a href="gp_doctors.php">My doctor profile</a>
             <?php endif; ?>
             <?php if ($isProgrammeAdmin): ?>
-                <a href="program_staff.php">Staff access</a>
+                <a href="/admin/program_staff.php">Staff access</a>
                 <a href="gp_doctors.php">Doctor directory</a>
                 <a href="gp_enrollments.php">Doctor applications</a>
                 <a href="discord_notifications.php">Discord announcements</a>
