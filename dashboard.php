@@ -311,7 +311,7 @@ try {
                             </div>
                             <div class="d-flex justify-content-between">
                                 <span>Communities Helped:</span>
-                                <strong><?php echo count($unique_campaigns); ?>+</strong>
+                                <strong><?php echo (int) $unique_campaigns; ?>+</strong>
                             </div>
                         </div>
                     </div>
