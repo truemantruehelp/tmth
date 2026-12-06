@@ -2,12 +2,14 @@
     const form = document.getElementById('story-media-form');
     const progress = document.getElementById('story-upload-progress');
     const uploadStatus = document.getElementById('story-upload-status');
+    const reviewSubmit = document.querySelector('button[name="action"][value="submit"]');
 
     if (form && window.XMLHttpRequest && uploadStatus) {
         form.addEventListener('submit', event => {
             event.preventDefault();
             const xhr = new XMLHttpRequest();
             xhr.open('POST', form.action || window.location.href, true);
+            if (reviewSubmit) reviewSubmit.disabled = true;
             xhr.upload.addEventListener('progress', uploadEvent => {
                 if (!progress) return;
                 progress.hidden = false;
@@ -19,7 +21,7 @@
                 }
             });
             xhr.upload.addEventListener('load', () => {
-                uploadStatus.textContent = 'Upload complete. The server is validating and processing the media… আপলোড সম্পন্ন, মিডিয়া যাচাই ও প্রক্রিয়াকরণ হচ্ছে।';
+                uploadStatus.textContent = 'File transfer complete. Keep this page open while the server validates and saves the media… ফাইল পাঠানো সম্পন্ন। সার্ভারে যাচাই ও সংরক্ষণ শেষ হওয়া পর্যন্ত অপেক্ষা করুন।';
             });
             xhr.addEventListener('load', () => {
                 const response = new DOMParser().parseFromString(xhr.responseText, 'text/html');
@@ -29,14 +31,17 @@
                     else window.location.assign(xhr.responseURL);
                     return;
                 }
+                if (reviewSubmit) reviewSubmit.disabled = false;
                 uploadStatus.textContent = serverError
                     ? serverError.textContent.trim()
-                    : 'Upload or media processing failed. Please try again. আপলোড বা প্রক্রিয়াকরণ ব্যর্থ হয়েছে।';
+                    : 'The server returned HTTP ' + xhr.status + '. Check the hosting PHP upload limits and error log. সার্ভার ত্রুটি HTTP ' + xhr.status + '।';
             });
             xhr.addEventListener('error', () => {
+                if (reviewSubmit) reviewSubmit.disabled = false;
                 uploadStatus.textContent = 'Network error during upload. Check your connection and try again. নেটওয়ার্ক সমস্যা হয়েছে।';
             });
             xhr.addEventListener('abort', () => {
+                if (reviewSubmit) reviewSubmit.disabled = false;
                 uploadStatus.textContent = 'Upload cancelled. আপলোড বাতিল হয়েছে।';
             });
             uploadStatus.textContent = 'Preparing secure upload… নিরাপদ আপলোড প্রস্তুত হচ্ছে।';
