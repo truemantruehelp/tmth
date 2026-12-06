@@ -134,10 +134,13 @@ $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) 
 
 try {
     $stmt = $pdo->prepare("
-        SELECT u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at, s.program,
+        SELECT u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at,
+               CASE WHEN applicant_staff.user_id IS NOT NULL THEN 'applicant_stories' ELSE s.program END AS program,
                (SELECT COUNT(*) FROM donations WHERE donor_id = u.id) as donation_count,
                (SELECT SUM(amount) FROM donations WHERE donor_id = u.id AND status = 'completed') as total_donated
-        FROM users u LEFT JOIN tmth_program_staff s ON s.user_id = u.id
+        FROM users u
+        LEFT JOIN tmth_program_staff s ON s.user_id = u.id
+        LEFT JOIN tmth_applicant_story_staff applicant_staff ON applicant_staff.user_id = u.id
         $where_sql
         ORDER BY u.created_at DESC
     ");
@@ -360,7 +363,7 @@ include __DIR__ . "/header.php";
                             <td>
                                 <span class="badge bg-<?php echo $user['role'] == 'admin' ? 'danger' : 'primary'; ?> rounded-pill">
                                     <i class="fas fa-<?php echo $user['role'] == 'admin' ? 'user-shield' : 'user'; ?> me-1"></i>
-                                    <?php echo ($user['role'] === 'admin' ? 'Administrator' : (['gp' => 'Doctor', 'training' => 'Trainer'][$user['program']] ?? 'User')); ?>
+                                    <?php echo ($user['role'] === 'admin' ? 'Administrator' : (['gp' => 'Doctor', 'training' => 'Trainer', 'applicant_stories' => 'Applicant story staff'][$user['program']] ?? 'User')); ?>
                                 </span>
                             </td>
                             <td>
