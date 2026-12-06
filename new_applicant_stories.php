@@ -37,23 +37,36 @@ function tmthStoryCanEdit(array $story, array $permissions): bool
         ((int) $story['created_by'] === (int) $_SESSION['user_id'] && in_array($story['status'], ['draft', 'submitted', 'rejected'], true));
 }
 
-function tmthStoryPublishable(PDO $pdo, int $id): bool
+function tmthStoryPublishIssue(PDO $pdo, int $id): ?string
 {
     $query = $pdo->prepare('SELECT consent_recorded, consent_summary_public, consent_photos_public, consent_video_public
         FROM tmth_applicant_stories WHERE id = ?');
     $query->execute([$id]);
     $consent = $query->fetch(PDO::FETCH_ASSOC);
-    if (!$consent || !(int) $consent['consent_recorded'] || !(int) $consent['consent_summary_public']) {
-        return false;
+    if (!$consent || !(int) $consent['consent_recorded']) {
+        return 'Record and save the applicant’s consent before submitting.';
+    }
+    if (!(int) $consent['consent_summary_public']) {
+        return 'Check the applicant’s public-summary consent and click Save changes before submitting.';
     }
     $query = $pdo->prepare('SELECT media_type, COUNT(*) AS total FROM tmth_applicant_story_media WHERE story_id = ? GROUP BY media_type');
     $query->execute([$id]);
     $types = $query->fetchAll(PDO::FETCH_KEY_PAIR);
     if (!$types) {
-        return false;
+        return 'No media is saved yet. Click Save media privately and wait until the photo or video preview appears.';
     }
-    return (empty($types['photo']) || (int) $consent['consent_photos_public'] === 1)
-        && (empty($types['video']) || (int) $consent['consent_video_public'] === 1);
+    if (!empty($types['photo']) && !(int) $consent['consent_photos_public']) {
+        return 'Photo publication consent is not saved. Check photo consent and click Save changes.';
+    }
+    if (!empty($types['video']) && !(int) $consent['consent_video_public']) {
+        return 'Video publication consent is not saved. Check video consent and click Save changes.';
+    }
+    return null;
+}
+
+function tmthStoryPublishable(PDO $pdo, int $id): bool
+{
+    return tmthStoryPublishIssue($pdo, $id) === null;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -266,8 +279,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 !in_array($current['status'], ['draft', 'rejected'], true)) {
                 throw new InvalidArgumentException('Only the story’s staff owner can submit this draft.');
             }
-            if (!tmthStoryPublishable($pdo, $postStoryId)) {
-                throw new InvalidArgumentException('Add at least one consented photo or video and confirm public summary consent before submitting.');
+            $publishIssue = tmthStoryPublishIssue($pdo, $postStoryId);
+            if ($publishIssue !== null) {
+                throw new InvalidArgumentException($publishIssue);
             }
             $update = $pdo->prepare('UPDATE tmth_applicant_stories SET status = "submitted", rejection_note = NULL,
                 privacy_reviewed_by = NULL, privacy_reviewed_at = NULL WHERE id = ?');
