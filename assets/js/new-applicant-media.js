@@ -72,6 +72,7 @@
             event.preventDefault();
             const xhr = new XMLHttpRequest();
             xhr.open('POST', form.action || window.location.href, true);
+            xhr.setRequestHeader('X-TMTH-Media-Upload', '1');
             if (reviewSubmit) reviewSubmit.disabled = true;
             xhr.upload.addEventListener('progress', uploadEvent => {
                 if (!progress) return;
@@ -87,17 +88,28 @@
                 uploadStatus.textContent = 'File transfer complete. Keep this page open while the server validates and saves the media… ফাইল পাঠানো সম্পন্ন। সার্ভারে যাচাই ও সংরক্ষণ শেষ হওয়া পর্যন্ত অপেক্ষা করুন।';
             });
             xhr.addEventListener('load', () => {
+                let result = null;
+                try {
+                    result = JSON.parse(xhr.responseText);
+                } catch (error) {
+                    result = null;
+                }
                 const response = new DOMParser().parseFromString(xhr.responseText, 'text/html');
                 const serverError = response.querySelector('.notice.error');
-                if (xhr.status >= 200 && xhr.status < 400 && !serverError) {
-                    if (xhr.responseURL === window.location.href) window.location.reload();
-                    else window.location.assign(xhr.responseURL);
+                if (xhr.status >= 200 && xhr.status < 300 && result?.ok === true) {
+                    uploadStatus.textContent = result.message || 'Media saved privately to the draft.';
+                    window.location.reload();
                     return;
                 }
                 if (reviewSubmit) reviewSubmit.disabled = false;
-                uploadStatus.textContent = serverError
-                    ? serverError.textContent.trim()
-                    : 'The server returned HTTP ' + xhr.status + '. Check the hosting PHP upload limits and error log. সার্ভার ত্রুটি HTTP ' + xhr.status + '।';
+                if (typeof result?.message === 'string') {
+                    uploadStatus.textContent = result.message;
+                } else if (serverError) {
+                    uploadStatus.textContent = serverError.textContent.trim();
+                } else {
+                    const responseUrl = new URL(xhr.responseURL || form.action || window.location.href, window.location.href);
+                    uploadStatus.textContent = 'The server returned HTTP ' + xhr.status + ' for ' + responseUrl.pathname + '. Reopen the story from New Applicant Stories and try again. সার্ভার ত্রুটি HTTP ' + xhr.status + '।';
+                }
             });
             xhr.addEventListener('error', () => {
                 if (reviewSubmit) reviewSubmit.disabled = false;

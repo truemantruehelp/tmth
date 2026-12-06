@@ -69,6 +69,8 @@ function tmthStoryPublishable(PDO $pdo, int $id): bool
     return tmthStoryPublishIssue($pdo, $id) === null;
 }
 
+$isMediaUploadRequest = (string) ($_SERVER['HTTP_X_TMTH_MEDIA_UPLOAD'] ?? '') === '1';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $postStoryId = filter_input(INPUT_POST, 'story_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     try {
@@ -245,6 +247,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             tmthApplicantAudit($pdo, $postStoryId, $actorId, 'add_media');
             $_SESSION['tmth_applicant_story_message'] = 'Media saved privately to the draft.';
+            if ($isMediaUploadRequest) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => true, 'message' => 'Media saved privately to the draft.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
             header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
             exit;
         }
@@ -358,10 +365,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     } catch (InvalidArgumentException $exception) {
         $error = $exception->getMessage();
+        if ($isMediaUploadRequest) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'message' => $error], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
     } catch (Throwable $exception) {
         error_log('TMTH applicant story operation failed: ' . get_class($exception));
         http_response_code(503);
         $error = 'The story could not be saved. Check the migration and media storage, then try again.';
+        if ($isMediaUploadRequest) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'message' => $error], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
     }
 }
 
@@ -533,7 +550,7 @@ include __DIR__ . '/includes/program_staff_header.php';
             <p id="story-upload-status" role="status" aria-live="polite"></p>
             <button type="submit">Save media privately · ব্যক্তিগতভাবে সংরক্ষণ</button>
         </form>
-        <script src="assets/js/new-applicant-media.js?v=4" defer></script>
+        <script src="assets/js/new-applicant-media.js?v=5" defer></script>
         <?php else: ?>
             <p class="notice"><?= $story['published_at'] !== null ? 'Unpublish this story before editing its media.' : 'Save explicit consent for the selected photo or video type before opening the camera or uploading media.' ?></p>
         <?php endif; ?>
