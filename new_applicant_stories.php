@@ -513,7 +513,7 @@ include __DIR__ . '/includes/program_staff_header.php';
                 <textarea name="alt_text" minlength="5" maxlength="500" rows="2" required></textarea>
             </label>
             <?php if ((int) $story['consent_photos_public'] === 1): ?>
-                <label>Take or upload up to five photos (maximum 10 MB each; saved as compressed JPEG)
+                <label>Take or upload up to five photos (originals up to 40 MB and 50 megapixels; automatically resized to 1,600 px max and compressed to JPEG)
                     <input type="file" name="photos[]" accept="image/jpeg,image/png,image/webp" capture="environment" multiple>
                 </label>
             <?php endif; ?>
@@ -533,7 +533,7 @@ include __DIR__ . '/includes/program_staff_header.php';
             <p id="story-upload-status" role="status" aria-live="polite"></p>
             <button type="submit">Save media privately · ব্যক্তিগতভাবে সংরক্ষণ</button>
         </form>
-        <script src="assets/js/new-applicant-media.js?v=3" defer></script>
+        <script src="assets/js/new-applicant-media.js?v=4" defer></script>
         <?php else: ?>
             <p class="notice"><?= $story['published_at'] !== null ? 'Unpublish this story before editing its media.' : 'Save explicit consent for the selected photo or video type before opening the camera or uploading media.' ?></p>
         <?php endif; ?>
