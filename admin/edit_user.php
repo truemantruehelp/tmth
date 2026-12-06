@@ -11,7 +11,7 @@ if (isset($_GET['id']) && !$id) {
     http_response_code(404);
     exit('User not found.');
 }
-$roles = ['user' => 'User', 'admin' => 'Administrator', 'gp' => 'Doctor', 'training' => 'Trainer'];
+$roles = ['user' => 'User', 'admin' => 'Administrator', 'gp' => 'Doctor', 'training' => 'Trainer', 'applicant_stories' => 'Applicant story staff'];
 $values = ['name' => '', 'email' => '', 'phone' => '', 'role' => 'user', 'status' => 'active'];
 $isSelf = $id === (int) $_SESSION['user_id'];
 $error = '';
@@ -19,8 +19,10 @@ $error = '';
 try {
     if ($id) {
         $query = $pdo->prepare('SELECT u.name, u.email, u.phone, u.address, u.status, u.role, u.is_guest,
-                                       s.program, u.password
-                                FROM users u LEFT JOIN tmth_program_staff s ON s.user_id = u.id
+                                       s.program, (applicant_staff.user_id IS NOT NULL) AS applicant_story_staff, u.password
+                                FROM users u
+                                LEFT JOIN tmth_program_staff s ON s.user_id = u.id
+                                LEFT JOIN tmth_applicant_story_staff applicant_staff ON applicant_staff.user_id = u.id
                                 WHERE u.id = ?');
         $query->execute([$id]);
         $target = $query->fetch(PDO::FETCH_ASSOC);
@@ -29,7 +31,7 @@ try {
             exit('User not found.');
         }
         $values = array_intersect_key($target, $values);
-        $values['role'] = $target['role'] === 'admin' ? 'admin' : ($target['program'] ?? 'user');
+        $values['role'] = $target['role'] === 'admin' ? 'admin' : (!empty($target['applicant_story_staff']) ? 'applicant_stories' : ($target['program'] ?? 'user'));
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -89,6 +91,15 @@ try {
         } else {
             $assignment = $pdo->prepare('DELETE FROM tmth_program_staff WHERE user_id = ?');
             $assignment->execute([$id]);
+        }
+
+        if ($role === 'applicant_stories') {
+            $storyAssignment = $pdo->prepare('INSERT INTO tmth_applicant_story_staff (user_id, granted_by)
+                VALUES (?, ?) ON DUPLICATE KEY UPDATE granted_by = VALUES(granted_by)');
+            $storyAssignment->execute([$id, (int) $_SESSION['user_id']]);
+        } else {
+            $storyAssignment = $pdo->prepare('DELETE FROM tmth_applicant_story_staff WHERE user_id = ?');
+            $storyAssignment->execute([$id]);
         }
         $pdo->commit();
         if ($isSelf) {
