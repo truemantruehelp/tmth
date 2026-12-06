@@ -30,6 +30,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (preg_match('/password|passcode|\botp\b|পাসওয়ার্ড|ওটিপি/iu', $question)) {
         $answer['text'] = 'Use TMTH sign-in for account access. Keep passwords and verification codes out of chat.';
         $answer['links'][] = ['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat'];
+    } elseif (preg_match('/\b(?:financial\s+(?:help|assistance|aid)|emergency\s+(?:help|assistance)|general\s+assistance|help\s+application)\b|\b(?:apply|application|applying|request|submit)\b.{0,50}\b(?:financial|money|help|assistance|aid|support)\b|\b(?:financial|money|help|assistance|aid|support)\b.{0,50}\b(?:apply|application|applying|form)\b|আর্থিক\s*(?:সহায়তা|সহায়তা|সাহায্য)|জরুরি\s*(?:সহায়তা|সহায়তা|সাহায্য)|সাধারণ\s*(?:সহায়তা|সহায়তা)|(?:সহায়তা|সহায়তা|সাহায্য)\s*(?:আবেদন|ফরম)|সাহায্য\s*চাই|\barthik\s+(?:sahajjo|shahajjo|sahayota)\b|\b(?:sahajjo|shahajjo)\s+(?:chai|apply|application)/iu', $question)) {
+        $bangla = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+        $answer['text'] = $bangla
+            ? 'TMTH-এর আর্থিক সহায়তার জন্য অনলাইন আবেদন ফর্ম ব্যবহার করুন। ফর্মে চাওয়া তথ্য ও কাগজপত্র শুধু ওই ফর্মে দিন—চ্যাটে এনআইডি, ব্যাংক তথ্য বা ব্যক্তিগত কাগজ পাঠাবেন না। TMTH আবেদন পর্যালোচনা করে যোগাযোগ করবে; আবেদন জমা দিলেই সহায়তা নিশ্চিত হয় না।'
+            : 'Use TMTH’s Apply for Financial Help form to submit a request. Describe your needs truthfully and attach only documents requested by the form. Do not send your NID, bank details, or private documents in this chat. TMTH reviews each request and contacts applicants; applying does not guarantee approval.';
+        $answer['links'][] = [
+            'label' => $bangla ? 'আর্থিক সহায়তার আবেদন করুন' : 'Apply for Financial Help',
+            'url' => 'application.php',
+        ];
     } elseif (preg_match('/\\A(?:accounting|quick (?:daily )?entry|add accounting entry|হিসাব|হিসাব লিখুন|হিসাব এন্ট্রি)[.!?]?\\z/iu', $question)) {
         $answer['text'] = $canEnterAccounts
             ? 'Open Quick accounting entry to review and save transaction drafts.'
@@ -273,7 +282,8 @@ endif;
                         <button type="button" data-chat-question="গবেষণা ডিরেক্টরি">গবেষণা ও প্রকাশনা</button>
                     <?php endif; ?>
                     <a href="campaigns.php">অনুদান দিতে চাই</a>
-                    <a href="programs.php">সহায়তা চাই</a>
+                    <button type="button" data-chat-question="আমি আর্থিক সহায়তার জন্য আবেদন করতে চাই">আর্থিক সহায়তার আবেদন</button>
+                    <a href="programs.php">অন্যান্য সেবা চাই</a>
                     <button type="button" data-chat-question="TMTH সেবার তথ্য ইমেইলে পাঠান">সেবার তথ্য ইমেইলে নিন</button>
                     <a href="index.php#tmth-story-heading">আমাদের কাজ দেখুন</a>
                     <a href="index.php#footer-contact">যোগাযোগ করুন</a>
@@ -284,6 +294,7 @@ endif;
                 <?php if (is_readable(__DIR__ . '/includes/research_directory.txt')): ?>
                     <button type="button" data-chat-question="International research directory">Research and publications</button>
                 <?php endif; ?>
+                <button type="button" data-chat-question="I want to apply for financial help">Apply for Financial Help</button>
                 <button type="button" data-chat-question="How can I donate?">How can I donate?</button>
                 <button type="button" data-chat-question="Who receives donations?">Who receives donations?</button>
                 <button type="button" data-chat-question="Show my donation history">My donation history</button>
