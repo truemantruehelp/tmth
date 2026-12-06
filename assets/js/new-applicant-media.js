@@ -71,7 +71,8 @@
         form.addEventListener('submit', async event => {
             event.preventDefault();
             const xhr = new XMLHttpRequest();
-            xhr.open('POST', form.action || window.location.href, true);
+            const uploadUrl = form.getAttribute('action') || window.location.href;
+            xhr.open('POST', uploadUrl, true);
             xhr.setRequestHeader('X-TMTH-Media-Upload', '1');
             if (reviewSubmit) reviewSubmit.disabled = true;
             xhr.upload.addEventListener('progress', uploadEvent => {
@@ -107,7 +108,7 @@
                 } else if (serverError) {
                     uploadStatus.textContent = serverError.textContent.trim();
                 } else {
-                    const responseUrl = new URL(xhr.responseURL || form.action || window.location.href, window.location.href);
+                    const responseUrl = new URL(xhr.responseURL || uploadUrl, window.location.href);
                     uploadStatus.textContent = 'The server returned HTTP ' + xhr.status + ' for ' + responseUrl.pathname + '. Reopen the story from New Applicant Stories and try again. সার্ভার ত্রুটি HTTP ' + xhr.status + '।';
                 }
             });
