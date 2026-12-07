@@ -844,10 +844,14 @@ function tmthApiExtended(PDO $pdo, string $method, array $segments, array $body)
             tmthApiError(422, 'validation_error', 'alt_text must contain 5 to 500 characters.');
         }
         $file = $_FILES['media'] ?? null;
-        if (!is_array($file)) tmthApiError(422, 'validation_error', 'Upload one file using the media field.');
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK ||
+            empty($file['tmp_name']) || !is_uploaded_file((string) $file['tmp_name'])) {
+            tmthApiError(422, 'validation_error', 'Upload one valid file using the media field.');
+        }
         require_once __DIR__ . '/../../includes/new_applicant_stories.php';
         try {
-            $stored = (str_starts_with((string) (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'] ?? ''), 'image/'))
+            $mimeGuess = (string) (new finfo(FILEINFO_MIME_TYPE))->file((string) $file['tmp_name']);
+            $stored = str_starts_with($mimeGuess, 'image/'))
                 ? tmthApplicantStorePhoto($file) : tmthApplicantStoreVideo($file);
             $mediaType = str_starts_with($stored['mime_type'], 'image/') ? 'photo' : 'video';
             $count = $pdo->prepare('SELECT COUNT(*) FROM tmth_applicant_story_media WHERE story_id = ? AND media_type = ?');
@@ -956,7 +960,10 @@ function tmthApiExtended(PDO $pdo, string $method, array $segments, array $body)
                 $pdo->rollBack();
                 tmthApiError(404, 'not_found', 'Applicant story not found.');
             }
-            if (in_array($action, ['approve', 'publish'], true)) {
+            if ($action === 'approve') {
+                if ($story['status'] !== 'submitted') {
+                    throw new InvalidArgumentException('Only a submitted story can be approved.');
+                }
                 if (!(int) $story['consent_recorded'] || !(int) $story['consent_summary_public']) {
                     throw new InvalidArgumentException('Recorded consent for the public summary is required.');
                 }
@@ -976,8 +983,14 @@ function tmthApiExtended(PDO $pdo, string $method, array $segments, array $body)
                     ->execute([$note, $id]);
             } elseif ($action === 'archive') {
                 $pdo->prepare("UPDATE tmth_applicant_stories SET status='archived', published_at=NULL WHERE id=?")->execute([$id]);
+            } elseif ($action === 'withdraw') {
+                $pdo->prepare("UPDATE tmth_applicant_stories SET status='withdrawn', published_at=NULL,
+                    consent_recorded=0, consent_method=NULL, consent_recorded_by=NULL, consent_recorded_at=NULL,
+                    consent_summary_public=0, consent_photos_public=0, consent_video_public=0,
+                    withdrawn_by=?, withdrawn_at=UTC_TIMESTAMP() WHERE id=?")
+                    ->execute([(int) $account['id'], $id]);
             } else {
-                $pdo->prepare("UPDATE tmth_applicant_stories SET published_at=NULL WHERE id=?")->execute([$id]);
+                $pdo->prepare('UPDATE tmth_applicant_stories SET published_at=NULL WHERE id=?')->execute([$id]);
             }
             $pdo->commit();
         } catch (InvalidArgumentException $exception) {
