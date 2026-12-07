@@ -43,21 +43,29 @@ include __DIR__ . '/includes/header.php';
         <div class="row g-4">
             <?php foreach ($stories as $story): ?>
                 <article class="col-12 col-lg-6">
-                    <div class="card border-0 shadow-sm h-100 overflow-hidden">
-                        <?php foreach ($storyMedia[(int) $story['id']] ?? [] as $item): ?>
-                            <?php if ($item['media_type'] === 'photo'): ?>
-                                <img class="card-img-top" loading="lazy"
-                                     src="new_applicant_media.php?media=<?= (int) $item['id'] ?>"
-                                     alt="<?= programEscape($item['alt_text']) ?>">
-                            <?php else: ?>
-                                <video class="w-100 bg-dark" controls playsinline preload="metadata"
-                                       aria-label="Applicant story video for <?= programEscape($story['display_name']) ?>"
-                                       aria-describedby="story-summary-<?= (int) $story['id'] ?>">
-                                    <source src="new_applicant_media.php?media=<?= (int) $item['id'] ?>"
-                                            type="<?= programEscape($item['mime_type']) ?>">
-                                </video>
-                            <?php endif; ?>
-                        <?php endforeach; ?>
+                    <div class="card border-0 shadow-sm h-100 overflow-hidden applicant-story-card">
+                        <div class="applicant-story-media">
+                            <?php foreach ($storyMedia[(int) $story['id']] ?? [] as $item): ?>
+                                <?php if ($item['media_type'] === 'photo'): ?>
+                                    <button class="applicant-story-photo-button" type="button"
+                                            data-photo-src="new_applicant_media.php?media=<?= (int) $item['id'] ?>"
+                                            data-photo-alt="<?= programEscape($item['alt_text']) ?>"
+                                            aria-label="View larger photo: <?= programEscape($item['alt_text']) ?>">
+                                        <img class="applicant-story-photo" loading="lazy"
+                                             src="new_applicant_media.php?media=<?= (int) $item['id'] ?>"
+                                             alt="<?= programEscape($item['alt_text']) ?>">
+                                        <span class="applicant-story-photo-hint" aria-hidden="true">View photo</span>
+                                    </button>
+                                <?php else: ?>
+                                    <video class="applicant-story-video bg-dark" controls playsinline preload="metadata"
+                                           aria-label="Applicant story video for <?= programEscape($story['display_name']) ?>"
+                                           aria-describedby="story-summary-<?= (int) $story['id'] ?>">
+                                        <source src="new_applicant_media.php?media=<?= (int) $item['id'] ?>"
+                                                type="<?= programEscape($item['mime_type']) ?>">
+                                    </video>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
+                        </div>
                         <div class="card-body d-flex flex-column">
                             <p class="small text-muted mb-1"><?= programEscape(date('F j, Y', strtotime($story['published_at']))) ?></p>
                             <h2 class="h4"><?= programEscape($story['display_name'] ?: 'TMTH applicant') ?></h2>
@@ -70,4 +78,103 @@ include __DIR__ . '/includes/header.php';
         </div>
     <?php endif; ?>
 </main>
+<dialog class="applicant-photo-dialog" id="applicantPhotoDialog" aria-label="Applicant photo preview">
+    <div class="applicant-photo-dialog-inner">
+        <button class="applicant-photo-close" type="button" aria-label="Close photo preview">×</button>
+        <img id="applicantPhotoPreview" src="" alt="">
+    </div>
+</dialog>
+<style>
+.applicant-story-media {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .7rem;
+    padding: .85rem;
+    background: #f6f8f7;
+}
+.applicant-story-photo-button {
+    position: relative;
+    flex: 0 1 220px;
+    width: min(220px, 100%);
+    max-width: 100%;
+    aspect-ratio: 4 / 3;
+    padding: 0;
+    border: 0;
+    border-radius: .8rem;
+    overflow: hidden;
+    background: #e9eeeb;
+    cursor: zoom-in;
+    box-shadow: 0 2px 8px rgba(24, 50, 38, .12);
+}
+.applicant-story-photo { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .2s ease; }
+.applicant-story-photo-button:hover .applicant-story-photo { transform: scale(1.04); }
+.applicant-story-photo-hint {
+    position: absolute;
+    inset: auto .45rem .45rem auto;
+    padding: .2rem .5rem;
+    border-radius: 999px;
+    color: #fff;
+    background: rgba(18, 35, 27, .76);
+    font-size: .75rem;
+}
+.applicant-story-video { width: min(100%, 420px); aspect-ratio: 16 / 9; border-radius: .8rem; }
+.applicant-photo-dialog {
+    max-width: 96vw;
+    max-height: 92vh;
+    padding: 0;
+    border: 0;
+    border-radius: 1rem;
+    background: #101512;
+    box-shadow: 0 1rem 4rem rgba(0, 0, 0, .45);
+}
+.applicant-photo-dialog::backdrop { background: rgba(0, 0, 0, .82); }
+.applicant-photo-dialog-inner { position: relative; padding: .8rem; }
+.applicant-photo-dialog-inner img {
+    display: block;
+    max-width: min(92vw, 1100px);
+    max-height: 82vh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    margin: auto;
+    border-radius: .5rem;
+}
+.applicant-photo-close {
+    position: absolute;
+    z-index: 1;
+    top: 1rem;
+    right: 1rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 0;
+    border-radius: 50%;
+    color: #17211b;
+    background: #fff;
+    font-size: 1.6rem;
+    line-height: 1;
+}
+@media (max-width: 575.98px) {
+    .applicant-story-photo-button { flex-basis: min(100%, 220px); }
+}
+</style>
+<script>
+(() => {
+    const dialog = document.getElementById('applicantPhotoDialog');
+    const preview = document.getElementById('applicantPhotoPreview');
+    if (!dialog || !preview) return;
+    document.querySelectorAll('.applicant-story-photo-button').forEach((button) => {
+        button.addEventListener('click', () => {
+            preview.src = button.dataset.photoSrc || '';
+            preview.alt = button.dataset.photoAlt || '';
+            dialog.showModal();
+        });
+    });
+    dialog.querySelector('.applicant-photo-close')?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => { preview.src = ''; });
+})();
+</script>
 <?php include __DIR__ . '/includes/footer.php'; ?>
