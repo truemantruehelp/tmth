@@ -313,8 +313,9 @@ include __DIR__ . '/header.php';
                             <td><?= donorAuditEscape((string) $recipient['campaign_title']) ?></td>
                             <td><?= donorAuditEscape((string) $recipient['display_name']) ?></td>
                             <td><?= (int) $recipient['application_id'] ?></td>
-                            <td><?= donorAuditEscape((string) $recipient['profile_consent_method']) ?></td>
-                            <td><?= (int) $recipient['phone_consent'] === 1 ? donorAuditEscape((string) $recipient['phone_consent_method']) : 'No' ?></td>
+                            <td><?= donorAuditEscape((string) $recipient['profile_consent_method']) ?> · <?= donorAuditEscape((string) $recipient['profile_consent_at']) ?> UTC</td>
+                            <td><?= (int) $recipient['phone_consent'] === 1 ? donorAuditEscape((string) $recipient['phone_consent_method']) . ' · ' . donorAuditEscape((string) $recipient['phone_consent_at']) . ' UTC' : 'No' ?></td>
+                            <td><?= donorAuditEscape((string) $recipient['recorded_by_name']) ?></td>
                             <td><form method="post" onsubmit="return confirm('Withdraw consent and remove this profile from donor reports?')">
                                 <input type="hidden" name="csrf_token" value="<?= donorAuditEscape($csrf) ?>">
                                 <input type="hidden" name="recipient_id" value="<?= (int) $recipient['id'] ?>">
