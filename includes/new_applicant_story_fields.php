@@ -3,6 +3,10 @@ $values = $story ?? [];
 $currentDisplayName = $values['display_name'] ?? 'TMTH applicant';
 $currentSummary = $values['summary'] ?? '';
 $currentApplication = (int) ($values['application_id'] ?? 0);
+if ($currentApplication < 1 && empty($story)) {
+    $requestedApplicationId = filter_input(INPUT_GET, 'application_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $currentApplication = $requestedApplicationId ? (int) $requestedApplicationId : 0;
+}
 ?>
 <label>Existing assistance application ID (optional; enter only an ID you are authorized to use)<small lang="bn">বিদ্যমান সহায়তা আবেদনের আইডি (ঐচ্ছিক)</small>
     <input name="application_id" type="number" min="1" step="1" value="<?= $currentApplication ?: '' ?>">
