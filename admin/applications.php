@@ -131,6 +131,8 @@ $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) 
 try {
     $stmt = $pdo->prepare("
         SELECT a.*, t.public_status AS public_tracking_status,
+               applicant_story.id AS applicant_story_id,
+               applicant_story.status AS applicant_story_status,
                CASE
                    WHEN DATEDIFF(NOW(), a.application_date) <= 1 THEN 'bg-success'
                    WHEN DATEDIFF(NOW(), a.application_date) <= 3 THEN 'bg-warning'
@@ -138,6 +140,13 @@ try {
                END as date_badge
         FROM applications a
         LEFT JOIN tmth_application_tracking t ON t.application_id = a.id
+        LEFT JOIN (
+            SELECT application_id, MAX(id) AS id
+            FROM tmth_applicant_stories
+            WHERE application_id IS NOT NULL
+            GROUP BY application_id
+        ) applicant_story_link ON applicant_story_link.application_id = a.id
+        LEFT JOIN tmth_applicant_stories applicant_story ON applicant_story.id = applicant_story_link.id
         $where_sql
         ORDER BY 
             CASE WHEN a.urgent = 1 THEN 0 ELSE 1 END,
@@ -440,6 +449,22 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                                 data-status="pending">
                                                 <i class="fas fa-undo"></i>
                                             </button>
+                                        <?php endif; ?>
+
+                                        <?php if (($app['status'] ?? '') === 'approved'): ?>
+                                            <?php if (!empty($app['applicant_story_id'])): ?>
+                                                <a class="btn btn-outline-info" title="Open applicant story (<?= htmlspecialchars(ucfirst((string) $app['applicant_story_status']), ENT_QUOTES, 'UTF-8') ?>)"
+                                                   aria-label="Open applicant story"
+                                                   href="../new_applicant_stories.php?id=<?= (int) $app['applicant_story_id'] ?>">
+                                                    <i class="fas fa-photo-video"></i>
+                                                </a>
+                                            <?php else: ?>
+                                                <a class="btn btn-outline-success" title="Prepare a consented New Applicants story"
+                                                   aria-label="Prepare a New Applicants story"
+                                                   href="../new_applicant_stories.php?new=1&amp;application_id=<?= (int) $app['id'] ?>">
+                                                    <i class="fas fa-photo-video"></i>
+                                                </a>
+                                            <?php endif; ?>
                                         <?php endif; ?>
 
                                         <!-- Delete Button -->
