@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
             $siteName = trim((string) ($_POST['site_name'] ?? ''));
             $siteDescription = trim((string) ($_POST['site_description'] ?? ''));
-            if ($siteName === '' || mb_strlen($siteName) > 100 || mb_strlen($siteDescription) > 500) {
+            if ($siteName === '' || tmthSettingsLength($siteName) > 100 || tmthSettingsLength($siteDescription) > 500) {
                 throw new InvalidArgumentException('Enter a site name (up to 100 characters) and a description (up to 500 characters).');
             }
             $save->execute(['site_name', $siteName]);
@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($pages as $script => $label) {
                 $title = trim((string) ($_POST['page_title'][$script] ?? ''));
                 $description = trim((string) ($_POST['page_description'][$script] ?? ''));
-                if (mb_strlen($title) > 150 || mb_strlen($description) > 500) {
+                if (tmthSettingsLength($title) > 150 || tmthSettingsLength($description) > 500) {
                     throw new InvalidArgumentException('Page titles are limited to 150 characters and descriptions to 500 characters.');
                 }
                 $save->execute(['page:' . $script . ':title', $title]);
@@ -107,6 +107,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+function tmthSettingsLength(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
 function tmthSettingsEscape(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -128,7 +133,7 @@ include __DIR__ . '/header.php';
         <div class="card-body">
             <p>Provider: Groq. Key status: <strong><?= $keyPresent ? 'Configured (value hidden)' : 'Not configured' ?></strong></p>
             <p class="text-muted">The key is saved in a private file outside <code>public_html</code> with owner-only permissions. It is never shown after saving. A key saved here takes priority over the server environment variable.</p>
-            <form method="post" autocomplete="off">
+            <form method="post" autocomplete="off">\n                <input type="hidden" name="action" value="save_key">
                 <input type="hidden" name="csrf_token" value="<?= tmthSettingsEscape($token) ?>">
                 <label class="form-label" for="groq_api_key">New API key</label>
                 <input class="form-control mb-3" id="groq_api_key" name="groq_api_key" type="password" maxlength="255" autocomplete="new-password" placeholder="Leave blank to keep the current key">
@@ -152,7 +157,7 @@ include __DIR__ . '/header.php';
     </section>
 
     <?php if ($metadataAvailable): ?>
-    <form id="metadata-form" method="post">
+    <form id="metadata-form" method="post">\n        <input type="hidden" name="action" value="save_metadata">
         <input type="hidden" name="csrf_token" value="<?= tmthSettingsEscape($token) ?>">
         <section class="card shadow-sm mb-4">
             <div class="card-header"><h2 class="h5 mb-0">Page titles and descriptions</h2></div>
