@@ -28,6 +28,7 @@ function tmthPageMetadata(PDO $pdo, string $script, string $defaultTitle, string
         return ['title' => $defaultTitle, 'description' => $defaultDescription];
     }
 
+    $defaultDescription = tmthSiteSetting($pdo, 'site_description', $defaultDescription) ?? $defaultDescription;
     $title = tmthSiteSetting($pdo, 'page:' . $script . ':title', $defaultTitle);
     $description = tmthSiteSetting($pdo, 'page:' . $script . ':description', $defaultDescription);
     return [
