@@ -103,6 +103,9 @@ include 'includes/header.php';
                             <td class="fw-semibold">৳<?= number_format((float) $record['amount'], 2) ?></td>
                             <td><?= programEscape(ucfirst(str_replace('_', ' ', (string) $record['payment_method']))) ?></td>
                             <td><span class="badge bg-<?= $badge ?>"><?= programEscape(ucfirst($status ?: 'unknown')) ?></span></td>
+                            <td><?php if (!empty($record['campaign_id']) && !empty($record['has_project_report'])): ?>
+                                <a class="btn btn-sm btn-outline-primary" href="donor_project_report.php?campaign=<?= (int) $record['campaign_id'] ?>">View spending report</a>
+                            <?php else: ?><span class="small text-muted">Available after accounting verification</span><?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
