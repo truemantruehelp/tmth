@@ -52,7 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($temporaryPath === false) {
                 $error = 'The private key directory is not writable by PHP.';
             } else {
-                $written = @file_put_contents($temporaryPath, $newKey . "\n", LOCK_EX);
+                $written = @file_put_contents($temporaryPath, $newKey . "
+", LOCK_EX);
                 @chmod($temporaryPath, 0600);
                 if ($written === false || !@rename($temporaryPath, $keyPath)) {
                     @unlink($temporaryPath);
@@ -133,7 +134,8 @@ include __DIR__ . '/header.php';
         <div class="card-body">
             <p>Provider: Groq. Key status: <strong><?= $keyPresent ? 'Configured (value hidden)' : 'Not configured' ?></strong></p>
             <p class="text-muted">The key is saved in a private file outside <code>public_html</code> with owner-only permissions. It is never shown after saving. A key saved here takes priority over the server environment variable.</p>
-            <form method="post" autocomplete="off">\n                <input type="hidden" name="action" value="save_key">
+            <form method="post" autocomplete="off">
+                <input type="hidden" name="action" value="save_key">
                 <input type="hidden" name="csrf_token" value="<?= tmthSettingsEscape($token) ?>">
                 <label class="form-label" for="groq_api_key">New API key</label>
                 <input class="form-control mb-3" id="groq_api_key" name="groq_api_key" type="password" maxlength="255" autocomplete="new-password" placeholder="Leave blank to keep the current key">
@@ -157,7 +159,8 @@ include __DIR__ . '/header.php';
     </section>
 
     <?php if ($metadataAvailable): ?>
-    <form id="metadata-form" method="post">\n        <input type="hidden" name="action" value="save_metadata">
+    <form id="metadata-form" method="post">
+        <input type="hidden" name="action" value="save_metadata">
         <input type="hidden" name="csrf_token" value="<?= tmthSettingsEscape($token) ?>">
         <section class="card shadow-sm mb-4">
             <div class="card-header"><h2 class="h5 mb-0">Page titles and descriptions</h2></div>
