@@ -579,6 +579,205 @@ function tmthApiExtended(PDO $pdo, string $method, array $segments, array $body)
         tmthApiOk(['updated' => array_keys($values)]);
     }
 
+    if ($segments === ['applicant-stories'] && $method === 'POST') {
+        $account = $current();
+        tmthApiRequireApplicantStaff($pdo, $account);
+        $displayName = tmthApiString($body, 'display_name', 100) ?? 'TMTH applicant';
+        $summary = tmthApiString($body, 'summary', 5000, true);
+        $applicationId = isset($body['application_id']) && $body['application_id'] !== ''
+            ? tmthApiInteger($body['application_id'], 'application_id', 1, PHP_INT_MAX) : null;
+        if ($applicationId !== null) {
+            $check = $pdo->prepare('SELECT id FROM applications WHERE id = ?');
+            $check->execute([$applicationId]);
+            if (!$check->fetchColumn()) tmthApiError(404, 'not_found', 'Assistance application not found.');
+        }
+        $q = $pdo->prepare("INSERT INTO tmth_applicant_stories
+            (application_id, created_by, display_name, summary) VALUES (?, ?, ?, ?)");
+        $q->execute([$applicationId, (int) $account['id'], $displayName, $summary]);
+        $id = (int) $pdo->lastInsertId();
+        require_once __DIR__ . '/../../includes/new_applicant_stories.php';
+        tmthApplicantAudit($pdo, $id, (int) $account['id'], 'api_created');
+        tmthApiOk(['story_id' => $id, 'status' => 'draft'], 201);
+    }
+
+    if (($segments[0] ?? '') === 'applicant-stories' && isset($segments[1]) && count($segments) === 2 && $method === 'PATCH') {
+        $account = $current();
+        tmthApiRequireApplicantStaff($pdo, $account);
+        $id = tmthApiInteger($segments[1], 'id', 1, PHP_INT_MAX);
+        $q = $pdo->prepare('SELECT * FROM tmth_applicant_stories WHERE id = ?');
+        $q->execute([$id]);
+        $story = $q->fetch();
+        if (!$story || (($account['role'] ?? '') !== 'admin' && (int) $story['created_by'] !== (int) $account['id'])) {
+            tmthApiError(404, 'not_found', 'Applicant story not found.');
+        }
+        if (!in_array($story['status'], ['draft', 'rejected'], true)) {
+            tmthApiError(409, 'story_locked', 'Only draft or rejected stories can be edited. Ask an administrator to return this story to draft.');
+        }
+        $changes = [];
+        foreach (['display_name' => 100, 'summary' => 5000] as $field => $limit) {
+            if (array_key_exists($field, $body)) {
+                $changes[$field] = tmthApiString($body, $field, $limit, true);
+            }
+        }
+        if (array_key_exists('application_id', $body)) {
+            $applicationId = $body['application_id'] === null || $body['application_id'] === ''
+                ? null : tmthApiInteger($body['application_id'], 'application_id', 1, PHP_INT_MAX);
+            if ($applicationId !== null) {
+                $check = $pdo->prepare('SELECT id FROM applications WHERE id = ?');
+                $check->execute([$applicationId]);
+                if (!$check->fetchColumn()) tmthApiError(404, 'not_found', 'Assistance application not found.');
+            }
+            $changes['application_id'] = $applicationId;
+        }
+        if (array_key_exists('consent_recorded', $body)) {
+            $recorded = filter_var($body['consent_recorded'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($recorded === null) tmthApiError(422, 'validation_error', 'consent_recorded must be true or false.');
+            if ($recorded) {
+                $consentMethod = tmthApiString($body, 'consent_method', 16, true);
+                if (!in_array($consentMethod, ['verbal', 'written'], true)) {
+                    tmthApiError(422, 'validation_error', 'Consent method must be verbal or written.');
+                }
+                $changes['consent_recorded'] = 1;
+                $changes['consent_method'] = $consentMethod;
+                $changes['consent_recorded_by'] = (int) $account['id'];
+                $changes['consent_recorded_at'] = gmdate('Y-m-d H:i:s');
+                foreach (['consent_summary_public', 'consent_photos_public', 'consent_video_public'] as $field) {
+                    if (array_key_exists($field, $body)) {
+                        $value = filter_var($body[$field], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                        if ($value === null) tmthApiError(422, 'validation_error', $field . ' must be true or false.');
+                        $changes[$field] = $value ? 1 : 0;
+                    }
+                }
+            } else {
+                $changes += [
+                    'consent_recorded' => 0,
+                    'consent_method' => null,
+                    'consent_recorded_by' => null,
+                    'consent_recorded_at' => null,
+                    'consent_summary_public' => 0,
+                    'consent_photos_public' => 0,
+                    'consent_video_public' => 0,
+                    'status' => 'withdrawn',
+                    'published_at' => null,
+                    'withdrawn_by' => (int) $account['id'],
+                    'withdrawn_at' => gmdate('Y-m-d H:i:s'),
+                ];
+            }
+        } else {
+            foreach (['consent_summary_public', 'consent_photos_public', 'consent_video_public'] as $field) {
+                if (array_key_exists($field, $body)) {
+                    $value = filter_var($body[$field], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                    if ($value === null) tmthApiError(422, 'validation_error', $field . ' must be true or false.');
+                    $changes[$field] = $value ? 1 : 0;
+                }
+            }
+        }
+        if (!$changes) tmthApiError(422, 'validation_error', 'No editable story fields were supplied.');
+        $sets = implode(', ', array_map(static fn(string $field): string => $field . ' = ?', array_keys($changes)));
+        $pdo->prepare('UPDATE tmth_applicant_stories SET ' . $sets . ', updated_at = UTC_TIMESTAMP() WHERE id = ?')
+            ->execute([...array_values($changes), $id]);
+        require_once __DIR__ . '/../../includes/new_applicant_stories.php';
+        tmthApplicantAudit($pdo, $id, (int) $account['id'], 'api_updated');
+        tmthApiOk(['story_id' => $id, 'status' => $changes['status'] ?? $story['status']]);
+    }
+
+    if (($segments[0] ?? '') === 'applicant-stories' && isset($segments[1], $segments[2])
+        && count($segments) === 3 && $segments[2] === 'media' && $method === 'POST') {
+        $account = $current();
+        tmthApiRequireApplicantStaff($pdo, $account);
+        $id = tmthApiInteger($segments[1], 'id', 1, PHP_INT_MAX);
+        $q = $pdo->prepare('SELECT created_by, status, consent_recorded FROM tmth_applicant_stories WHERE id = ?');
+        $q->execute([$id]);
+        $story = $q->fetch();
+        if (!$story || (($account['role'] ?? '') !== 'admin' && (int) $story['created_by'] !== (int) $account['id'])) {
+            tmthApiError(404, 'not_found', 'Applicant story not found.');
+        }
+        if (!in_array($story['status'], ['draft', 'rejected'], true) || !(int) $story['consent_recorded']) {
+            tmthApiError(409, 'story_not_ready', 'Record interview/photo consent and keep the story in draft before adding media.');
+        }
+        $altText = trim((string) ($_POST['alt_text'] ?? ''));
+        if (strlen($altText) < 5 || strlen($altText) > 500) {
+            tmthApiError(422, 'validation_error', 'alt_text must contain 5 to 500 characters.');
+        }
+        $file = $_FILES['media'] ?? null;
+        if (!is_array($file)) tmthApiError(422, 'validation_error', 'Upload one file using the media field.');
+        require_once __DIR__ . '/../../includes/new_applicant_stories.php';
+        try {
+            $stored = (str_starts_with((string) (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'] ?? ''), 'image/'))
+                ? tmthApplicantStorePhoto($file) : tmthApplicantStoreVideo($file);
+            $mediaType = str_starts_with($stored['mime_type'], 'image/') ? 'photo' : 'video';
+            $count = $pdo->prepare('SELECT COUNT(*) FROM tmth_applicant_story_media WHERE story_id = ? AND media_type = ?');
+            $count->execute([$id, $mediaType]);
+            $max = $mediaType === 'photo' ? 5 : 1;
+            if ((int) $count->fetchColumn() >= $max) {
+                tmthApplicantRemoveFile($stored['storage_name']);
+                tmthApiError(422, 'media_limit', $mediaType === 'photo' ? 'A story can contain up to five photos.' : 'A story can contain one video.');
+            }
+            $insert = $pdo->prepare('INSERT INTO tmth_applicant_story_media
+                (story_id, media_type, storage_name, mime_type, alt_text, size_bytes, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $insert->execute([$id, $mediaType, $stored['storage_name'], $stored['mime_type'], $altText, $stored['size_bytes'], (int) $account['id']]);
+        } catch (InvalidArgumentException $exception) {
+            tmthApiError(422, 'media_invalid', $exception->getMessage());
+        } catch (Throwable $exception) {
+            if (isset($stored['storage_name'])) tmthApplicantRemoveFile($stored['storage_name']);
+            throw $exception;
+        }
+        tmthApplicantAudit($pdo, $id, (int) $account['id'], 'api_media_added');
+        tmthApiOk(['media_id' => (int) $pdo->lastInsertId(), 'type' => $mediaType, 'mime_type' => $stored['mime_type']], 201);
+    }
+
+    if (($segments[0] ?? '') === 'applicant-stories' && isset($segments[1], $segments[2], $segments[3])
+        && count($segments) === 4 && $segments[2] === 'media' && $method === 'DELETE') {
+        $account = $current();
+        tmthApiRequireApplicantStaff($pdo, $account);
+        $id = tmthApiInteger($segments[1], 'id', 1, PHP_INT_MAX);
+        $mediaId = tmthApiInteger($segments[3], 'media_id', 1, PHP_INT_MAX);
+        $q = $pdo->prepare('SELECT s.created_by, s.status, m.storage_name FROM tmth_applicant_stories s
+            JOIN tmth_applicant_story_media m ON m.story_id = s.id WHERE s.id = ? AND m.id = ?');
+        $q->execute([$id, $mediaId]);
+        $media = $q->fetch();
+        if (!$media || (($account['role'] ?? '') !== 'admin' && (int) $media['created_by'] !== (int) $account['id'])) {
+            tmthApiError(404, 'not_found', 'Applicant media not found.');
+        }
+        if (!in_array($media['status'], ['draft', 'rejected'], true)) {
+            tmthApiError(409, 'story_locked', 'Media can only be removed while the story is a draft or rejected.');
+        }
+        $pdo->prepare('DELETE FROM tmth_applicant_story_media WHERE id = ? AND story_id = ?')->execute([$mediaId, $id]);
+        require_once __DIR__ . '/../../includes/new_applicant_stories.php';
+        tmthApplicantRemoveFile((string) $media['storage_name']);
+        tmthApplicantAudit($pdo, $id, (int) $account['id'], 'api_media_removed');
+        tmthApiOk(['story_id' => $id, 'media_id' => $mediaId, 'deleted' => true]);
+    }
+
+    if (($segments[0] ?? '') === 'applicant-stories' && isset($segments[1], $segments[2])
+        && count($segments) === 3 && $segments[2] === 'submit' && $method === 'POST') {
+        $account = $current();
+        tmthApiRequireApplicantStaff($pdo, $account);
+        $id = tmthApiInteger($segments[1], 'id', 1, PHP_INT_MAX);
+        $q = $pdo->prepare('SELECT * FROM tmth_applicant_stories WHERE id = ?');
+        $q->execute([$id]);
+        $story = $q->fetch();
+        if (!$story || (($account['role'] ?? '') !== 'admin' && (int) $story['created_by'] !== (int) $account['id'])) {
+            tmthApiError(404, 'not_found', 'Applicant story not found.');
+        }
+        if (!in_array($story['status'], ['draft', 'rejected'], true) ||
+            !(int) $story['consent_recorded'] || !(int) $story['consent_summary_public']) {
+            tmthApiError(422, 'consent_required', 'Record consent for the summary and keep the story in draft before submitting.');
+        }
+        $q = $pdo->prepare('SELECT media_type, COUNT(*) AS total FROM tmth_applicant_story_media WHERE story_id = ? GROUP BY media_type');
+        $q->execute([$id]);
+        $types = $q->fetchAll(PDO::FETCH_KEY_PAIR);
+        if (!$types || (!empty($types['photo']) && !(int) $story['consent_photos_public']) ||
+            (!empty($types['video']) && !(int) $story['consent_video_public'])) {
+            tmthApiError(422, 'media_consent_required', 'Add at least one media item and record matching public media consent.');
+        }
+        $pdo->prepare("UPDATE tmth_applicant_stories SET status = 'submitted', updated_at = UTC_TIMESTAMP() WHERE id = ?")->execute([$id]);
+        require_once __DIR__ . '/../../includes/new_applicant_stories.php';
+        tmthApplicantAudit($pdo, $id, (int) $account['id'], 'api_submitted');
+        tmthApiOk(['story_id' => $id, 'status' => 'submitted']);
+    }
+
     if ($segments === ['applicant-stories'] && $method === 'GET') {
         $account = $current();
         tmthApiRequireApplicantStaff($pdo, $account);
