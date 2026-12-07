@@ -24,7 +24,20 @@ try {
     }
     tmthApiRateLimit($pdo, $rateScope, $rateLimit);
 
-    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+    $isStoryMediaUpload = $method === 'POST' && count($segments) === 3
+        && ($segments[0] ?? '') === 'applicant-stories'
+        && ctype_digit((string) ($segments[1] ?? ''))
+        && ($segments[2] ?? '') === 'media';
+    if ($isStoryMediaUpload) {
+        $uploadLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+        if ($uploadLength > 26 * 1024 * 1024) {
+            tmthApiError(413, 'payload_too_large', 'Media upload request must not exceed 26 MB.');
+        }
+        if (!str_starts_with($contentType, 'multipart/form-data;')) {
+            tmthApiError(415, 'unsupported_media_type', 'Upload media as multipart/form-data.');
+        }
+    } elseif (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
         $body = tmthApiJsonBody();
     }
 
