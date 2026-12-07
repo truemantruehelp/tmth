@@ -91,7 +91,8 @@ function tmthApiString(array $body, string $key, int $maxLength, bool $required 
         }
         return null;
     }
-    $length = function_exists('mb_strlen') ? mb_strlen((string) $value, 'UTF-8') : strlen((string) $value);\n    if (!is_string($value) || !preg_match('//u', $value) || $length > $maxLength) {
+    $length = function_exists('mb_strlen') ? mb_strlen((string) $value, 'UTF-8') : strlen((string) $value);
+    if (!is_string($value) || !preg_match('//u', $value) || $length > $maxLength) {
         tmthApiError(422, 'validation_error', 'A field has an invalid value or is too long.', ['field' => $key]);
     }
     return trim($value);
