@@ -210,6 +210,150 @@ function tmthApiExtended(PDO $pdo, string $method, array $segments, array $body)
         tmthApiOk(['patient' => $patient, 'encounters' => $q->fetchAll()]);
     }
 
+    if (($segments[0] ?? '') === 'program-requests' && isset($segments[1]) && count($segments) === 2 && $method === 'GET') {
+        $account = $current();
+        $id = tmthApiInteger($segments[1], 'id', 1, PHP_INT_MAX);
+        $q = $pdo->prepare('SELECT id, program, applicant_name, phone, status, created_at
+            FROM tmth_program_requests WHERE id = ?');
+        $q->execute([$id]);
+        $request = $q->fetch();
+        if (!$request) tmthApiError(404, 'not_found', 'Request not found.');
+        tmthApiRequireProgram($pdo, $account, (string) $request['program']);
+        if ($request['program'] === 'training') {
+            $extra = $pdo->prepare('SELECT email, locality, education, experience, availability, motivation
+                FROM tmth_training_applications WHERE request_id = ?');
+            $extra->execute([$id]);
+            $request['training'] = $extra->fetch() ?: null;
+            $reviews = $pdo->prepare('SELECT reviewer_id, decision, batch, notes, created_at
+                FROM tmth_training_reviews WHERE request_id = ? ORDER BY id DESC');
+            $reviews->execute([$id]);
+            $request['reviews'] = $reviews->fetchAll();
+        }
+        tmthApiOk($request);
+    }
+
+    if ($segments === ['training', 'reviews'] && $method === 'POST') {
+        $account = $current();
+        tmthApiRequireProgram($pdo, $account, 'training');
+        $requestId = tmthApiInteger($body['request_id'] ?? null, 'request_id', 1, PHP_INT_MAX);
+        $decision = tmthApiString($body, 'decision', 20, true);
+        $batch = tmthApiString($body, 'batch', 120);
+        $notes = tmthApiString($body, 'notes', 4000);
+        if (!in_array($decision, ['under_review', 'waitlisted', 'accepted', 'declined', 'completed'], true) ||
+            (in_array($decision, ['accepted', 'completed'], true) && !$batch)) {
+            tmthApiError(422, 'validation_error', 'Choose a valid decision and provide a batch when accepting or completing.');
+        }
+        $q = $pdo->prepare("SELECT id FROM tmth_program_requests WHERE id = ? AND program = 'training'");
+        $q->execute([$requestId]);
+        if (!$q->fetchColumn()) tmthApiError(404, 'not_found', 'Training application not found.');
+        $key = tmthApiHeader('Idempotency-Key');
+        if (!preg_match('/\A[A-Za-z0-9._:-]{16,128}\z/', $key)) {
+            tmthApiError(400, 'idempotency_key_required', 'Provide an Idempotency-Key header of 16 to 128 safe characters.');
+        }
+        $submissionKey = hash('sha256', $key);
+        $save = $pdo->prepare('INSERT INTO tmth_training_reviews
+            (request_id, reviewer_id, decision, batch, notes, submission_key)
+            VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)');
+        $save->execute([$requestId, (int) $account['id'], $decision, $batch, $notes, $submissionKey]);
+        tmthApiOk(['review_id' => (int) $pdo->lastInsertId(), 'request_id' => $requestId, 'decision' => $decision], 201);
+    }
+
+    if ($segments === ['gp', 'encounters'] && $method === 'POST') {
+        $account = $current();
+        tmthApiRequireProgram($pdo, $account, 'gp');
+        $requestId = tmthApiInteger($body['request_id'] ?? null, 'request_id', 1, PHP_INT_MAX);
+        if (!filter_var($body['identity_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN) ||
+            !filter_var($body['consent_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            tmthApiError(422, 'consent_required', 'Confirm patient identity and consent before saving a consultation.');
+        }
+        $fields = [
+            'patient_name' => tmthApiString($body, 'patient_name', 100, true),
+            'birth_date' => tmthApiString($body, 'birth_date', 10),
+            'history' => tmthApiString($body, 'history', 4000),
+            'assessment' => tmthApiString($body, 'assessment', 4000, true),
+            'recommendations' => tmthApiString($body, 'recommendations', 4000, true),
+            'prescription' => tmthApiString($body, 'prescription', 4000),
+            'follow_up' => tmthApiString($body, 'follow_up', 10),
+        ];
+        foreach (['birth_date', 'follow_up'] as $dateField) {
+            $date = $fields[$dateField];
+            if ($date !== null && (!preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/', $date) ||
+                !DateTimeImmutable::createFromFormat('!Y-m-d', $date) ||
+                DateTimeImmutable::createFromFormat('!Y-m-d', $date)->format('Y-m-d') !== $date)) {
+                tmthApiError(422, 'validation_error', 'Use a valid YYYY-MM-DD date.', ['field' => $dateField]);
+            }
+        }
+        $allergies = tmthApiString($body, 'allergies', 2000, true);
+        $medicines = tmthApiString($body, 'current_medicines', 2000, true);
+        $prescriptionReviewed = filter_var($body['prescription_reviewed'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($fields['prescription'] !== null && !$prescriptionReviewed) {
+            tmthApiError(422, 'prescription_review_required', 'Confirm that the prescription was reviewed before saving.');
+        }
+        $key = tmthApiHeader('Idempotency-Key');
+        if (!preg_match('/\A[A-Za-z0-9._:-]{16,128}\z/', $key)) {
+            tmthApiError(400, 'idempotency_key_required', 'Provide an Idempotency-Key header of 16 to 128 safe characters.');
+        }
+        $submissionKey = hash('sha256', $key);
+        require_once __DIR__ . '/../../includes/gp_patients.php';
+        require_once __DIR__ . '/../../includes/gp_clinical_safety.php';
+        $pdo->beginTransaction();
+        try {
+            $q = $pdo->prepare("SELECT applicant_name, phone FROM tmth_program_requests
+                WHERE id = ? AND program = 'gp' FOR UPDATE");
+            $q->execute([$requestId]);
+            $request = $q->fetch();
+            if (!$request) throw new DomainException('not_found');
+            $prior = $pdo->prepare('SELECT id FROM tmth_gp_encounters WHERE submission_key = ?');
+            $prior->execute([$submissionKey]);
+            $existingId = $prior->fetchColumn();
+            if ($existingId) {
+                $pdo->commit();
+                tmthApiOk(['encounter_id' => (int) $existingId, 'request_id' => $requestId, 'duplicate' => true]);
+            }
+            $profile = $pdo->prepare('SELECT professional_name, registration_number FROM tmth_gp_doctor_profiles
+                WHERE user_id = ? AND verified_at IS NOT NULL LIMIT 1');
+            $profile->execute([(int) $account['id']]);
+            $doctorProfile = $profile->fetch() ?: null;
+            if ($fields['prescription'] !== null && (!$doctorProfile || !$doctorProfile['registration_number'])) {
+                throw new InvalidArgumentException('A verified doctor profile is required to issue a prescription.');
+            }
+            $patientData = ['patient_name' => $fields['patient_name'], 'birth_date' => $fields['birth_date']];
+            $patientNumber = trim((string) ($body['patient_number'] ?? ''));
+            $registerPatient = filter_var($body['register_patient'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $_SESSION['user_id'] = (int) $account['id'];
+            gpLinkPatient($pdo, $requestId, $patientData, $patientNumber, $registerPatient,
+                (string) $request['phone'], gpPatientForRequest($pdo, $requestId) !== null);
+            $patient = gpPatientForRequest($pdo, $requestId);
+            $doctorName = $doctorProfile['professional_name'] ?? $account['name'];
+            $insert = $pdo->prepare('INSERT INTO tmth_gp_encounters
+                (request_id, doctor_id, doctor_name, registration_number, patient_name, birth_date, history,
+                 assessment, recommendations, prescription, follow_up, submission_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $insert->execute([$requestId, (int) $account['id'], $doctorName,
+                $fields['prescription'] !== null ? $doctorProfile['registration_number'] : null,
+                $fields['patient_name'], $fields['birth_date'], $fields['history'], $fields['assessment'],
+                $fields['recommendations'], $fields['prescription'], $fields['follow_up'], $submissionKey]);
+            $encounterId = (int) $pdo->lastInsertId();
+            $pdo->prepare('INSERT INTO tmth_gp_encounter_safety
+                (encounter_id, allergies, current_medicines, prescription_reviewed) VALUES (?, ?, ?, ?)')
+                ->execute([$encounterId, $allergies, $medicines, (int) ($fields['prescription'] !== null)]);
+            gpAudit($pdo, (int) $account['id'], 'consultation_saved', $requestId, $encounterId,
+                isset($patient['id']) ? (int) $patient['id'] : null);
+            $pdo->commit();
+        } catch (DomainException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($exception->getMessage() === 'not_found') tmthApiError(404, 'not_found', 'GP request not found.');
+            throw $exception;
+        } catch (InvalidArgumentException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            tmthApiError(422, 'validation_error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $exception;
+        }
+        tmthApiOk(['encounter_id' => $encounterId, 'request_id' => $requestId, 'duplicate' => false], 201);
+    }
+
     if ($segments === ['admin', 'dashboard'] && $method === 'GET') {
         $admin();
         tmthApiOk([
