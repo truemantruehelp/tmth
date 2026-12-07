@@ -165,3 +165,14 @@ content.
 
 Applying the migration and updating the repository does not by itself deploy
 files to the live website. Review and schedule the live release separately.
+
+
+## Donor project spending and recipient reports
+
+Apply `sql/donor_project_reports.sql` after `sql/accounting_impact.sql` has been applied. This additive migration adds administrator-curated public expense summaries and recipient consent records; it does not expose the private ledger notes or application record.
+
+Donors sign in and open **Donation history → View spending report** for a project where their donation has been posted to the accounting ledger and has not been reversed. The report shows their verified donation total, project income and spending, administrator-published expense notes, and a proportional estimate of spending allocated to their donation. Project funds are pooled, so the allocated amount is an estimate rather than tracing of individual cash.
+
+Administrators open **Donor audit reports** to publish or withdraw a summary for a posted project expense and to publish a recipient-approved profile. Record explicit consent for the profile and, separately, for sharing the recipient's full mobile number with donors. The full number is displayed unmasked only when that separate phone consent method and timestamp are recorded. Withdrawing consent removes the profile and number from donor reports. Never publish NID, address, payment references, private medical details, or private case notes.
+
+Before release, back up the database, apply the migration in phpMyAdmin, and deploy the reviewed PHP files. This feature does not deploy itself or change live data until the migration and code are installed.
