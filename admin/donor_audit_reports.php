@@ -76,7 +76,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 donorAuditLength($displayName) > 100 || donorAuditLength($summary) < 12 || donorAuditLength($summary) > 500) {
                 throw new InvalidArgumentException('Choose a project/application and enter an approved display name and factual summary.');
             }
-            if ($profileConsent && !in_array($profileMethod, ['written', 'verbal'], true)) {
+            if (!$profileConsent) {
+                throw new InvalidArgumentException('Record the recipient’s explicit consent before publishing their profile to donors.');
+            }
+            if (!in_array($profileMethod, ['written', 'verbal'], true)) {
                 throw new InvalidArgumentException('Record how profile consent was obtained.');
             }
             if (!$profileConsent && $phoneConsent) {
