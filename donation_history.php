@@ -93,7 +93,7 @@ include 'includes/header.php';
             <div class="table-responsive">
                 <table class="table table-hover align-middle">
                     <caption class="visually-hidden">Donations linked to your account, newest first</caption>
-                    <thead><tr><th scope="col">Date</th><th scope="col">Campaign</th><th scope="col">Amount</th><th scope="col">Payment method</th><th scope="col">Status</th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Campaign</th><th scope="col">Amount</th><th scope="col">Payment method</th><th scope="col">Status</th><th scope="col">Project report</th></tr></thead>
                     <tbody>
                     <?php foreach (array_slice($records, 0, $size) as $record): ?>
                         <?php $status = strtolower((string) ($record['status'] ?? '')); $badge = $status === 'completed' ? 'success' : ($status === 'pending' ? 'warning text-dark' : 'secondary'); ?>
@@ -103,6 +103,9 @@ include 'includes/header.php';
                             <td class="fw-semibold">৳<?= number_format((float) $record['amount'], 2) ?></td>
                             <td><?= programEscape(ucfirst(str_replace('_', ' ', (string) $record['payment_method']))) ?></td>
                             <td><span class="badge bg-<?= $badge ?>"><?= programEscape(ucfirst($status ?: 'unknown')) ?></span></td>
+                            <td><?php if (!empty($record['campaign_id']) && !empty($record['has_project_report'])): ?>
+                                <a class="btn btn-sm btn-outline-primary" href="donor_project_report.php?campaign=<?= (int) $record['campaign_id'] ?>">View spending report</a>
+                            <?php else: ?><span class="small text-muted">Available after accounting verification</span><?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

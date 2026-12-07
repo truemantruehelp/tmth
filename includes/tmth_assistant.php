@@ -52,7 +52,12 @@ function tmthDonorTrackingCode(PDO $pdo, int $id): string
 function tmthDonorRecords(PDO $pdo, int $id, int $limit, int $offset = 0): array
 {
     $query = $pdo->prepare(
-        "SELECT d.amount, d.status, d.created_at, d.payment_method, c.title
+        "SELECT d.id, d.campaign_id, d.amount, d.status, d.created_at, d.payment_method, c.title,
+                EXISTS (
+                    SELECT 1 FROM tmth_ledger l
+                    WHERE l.donation_id = d.id AND l.kind = 'donation'
+                      AND l.posted_at IS NOT NULL AND l.reversal_at IS NULL
+                ) AS has_project_report
          FROM donations d LEFT JOIN campaigns c ON d.campaign_id = c.id
          WHERE d.donor_id = ? ORDER BY d.created_at DESC, d.id DESC LIMIT ? OFFSET ?"
     );
@@ -73,7 +78,7 @@ function tmthWebsiteOverview(bool $bangla): array
         ['Verify a doctor’s TMTH service', 'চিকিৎসকের TMTH সেবার সনদ যাচাই', 'verify_doctor_service.php'],
         ['Verify a training certificate', 'প্রশিক্ষণের সনদ যাচাই', 'verify_certificate.php'],
         ['Campaigns and donations', 'ক্যাম্পেইন ও অনুদান', 'campaigns.php'],
-        ['My donation history (sign-in required)', 'আমার অনুদানের ইতিহাস (লগইন প্রয়োজন)', 'donation_history.php'],
+        ['My donation history and project spending reports (sign-in required)', 'আমার অনুদানের ইতিহাস ও প্রকল্পের ব্যয় প্রতিবেদন (লগইন প্রয়োজন)', 'donation_history.php'],
         ['Project impact and updates', 'প্রকল্পের অগ্রগতি ও কার্যক্রম', 'index.php#at-a-glance'],
         ['Photo gallery', 'ছবির গ্যালারি', 'gallery.php'],
         ['Contact TMTH', 'TMTH-এর সঙ্গে যোগাযোগ', 'index.php#footer-contact'],
