@@ -9,7 +9,21 @@ $_SESSION[$csrfKey] ??= bin2hex(random_bytes(32));
 $token = $_SESSION[$csrfKey];
 $keyPath = dirname(__DIR__, 2) . '/.tmth-groq-key';
 $keyPresent = is_readable($keyPath) && trim((string) @file_get_contents($keyPath, false, null, 0, 512)) !== '';
-$pages = [["index.php","Home"],["campaigns.php","Campaigns"],["campaign.php","Campaign"],["donate.php","Donate"],["application.php","Apply for Financial Help"],["programs.php","Programmes"],["new_applicants.php","New Applicants"],["gallery.php","Gallery"],["international_research.php","International Research"],["research_publications.php","Research Publications"],["free-ai-models.php","Free AI Models"],["services_guide.php","Public Services Guide"],["gp-world-guide.php","GP Around the World"]];
+$pages = [
+    'index.php' => 'Home',
+    'campaigns.php' => 'Campaigns',
+    'campaign.php' => 'Campaign',
+    'donate.php' => 'Donate',
+    'application.php' => 'Apply for Financial Help',
+    'programs.php' => 'Programmes',
+    'new_applicants.php' => 'New Applicants',
+    'gallery.php' => 'Gallery',
+    'international_research.php' => 'International Research',
+    'research_publications.php' => 'Research Publications',
+    'free-ai-models.php' => 'Free AI Models',
+    'services_guide.php' => 'Public Services Guide',
+    'gp-world-guide.php' => 'GP Around the World',
+];
 $defaults = [
     'site_name' => 'True Man True Help',
     'site_description' => 'Join True Man True Help in supporting people through education, healthcare, emergency relief and community programmes.'
