@@ -13,7 +13,7 @@ if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Vary: Origin');
 }
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Authorization, Content-Type, Idempotency-Key');
 header('Access-Control-Max-Age: 600');
 
@@ -210,4 +210,76 @@ function tmthApiRequireRole(array $user, array $roles): void
     if (!in_array($user['role'] ?? '', $roles, true)) {
         tmthApiError(403, 'forbidden', 'Your account is not allowed to use this endpoint.');
     }
+}
+
+function tmthApiRequireAdmin(array $user): void
+{
+    tmthApiRequireRole($user, ['admin']);
+}
+
+function tmthApiHasProgram(PDO $pdo, array $user, string $program): bool
+{
+    if (($user['role'] ?? '') === 'admin') {
+        return true;
+    }
+    $query = $pdo->prepare(
+        'SELECT 1 FROM tmth_program_staff
+         WHERE user_id = ? AND program = ? LIMIT 1'
+    );
+    $query->execute([(int) $user['id'], $program]);
+    return (bool) $query->fetchColumn();
+}
+
+function tmthApiRequireProgram(PDO $pdo, array $user, string $program): void
+{
+    try {
+        if (tmthApiHasProgram($pdo, $user, $program)) {
+            return;
+        }
+    } catch (PDOException $exception) {
+        error_log('TMTH API programme permissions unavailable');
+        tmthApiError(503, 'temporarily_unavailable', 'The API is temporarily unavailable.');
+    }
+    tmthApiError(403, 'forbidden', 'Your account is not assigned to this programme.');
+}
+
+function tmthApiRequireApplicantStaff(PDO $pdo, array $user): void
+{
+    if (($user['role'] ?? '') === 'admin') {
+        return;
+    }
+    try {
+        $query = $pdo->prepare(
+            "SELECT 1 FROM tmth_applicant_story_staff access
+             JOIN users u ON u.id = access.user_id
+             WHERE access.user_id = ? AND u.status = 'active'
+               AND u.role = 'user' AND COALESCE(u.is_guest, 0) = 0 LIMIT 1"
+        );
+        $query->execute([(int) $user['id']]);
+        if ($query->fetchColumn()) {
+            return;
+        }
+    } catch (PDOException $exception) {
+        error_log('TMTH API applicant permissions unavailable');
+        tmthApiError(503, 'temporarily_unavailable', 'The API is temporarily unavailable.');
+    }
+    tmthApiError(403, 'forbidden', 'Your account is not assigned to applicant stories.');
+}
+
+function tmthApiRequireAccountant(PDO $pdo, array $user): void
+{
+    if (($user['role'] ?? '') === 'admin') {
+        return;
+    }
+    try {
+        $query = $pdo->prepare('SELECT 1 FROM tmth_accountants WHERE user_id = ? LIMIT 1');
+        $query->execute([(int) $user['id']]);
+        if ($query->fetchColumn()) {
+            return;
+        }
+    } catch (PDOException $exception) {
+        error_log('TMTH API accounting permissions unavailable');
+        tmthApiError(503, 'temporarily_unavailable', 'The API is temporarily unavailable.');
+    }
+    tmthApiError(403, 'forbidden', 'Your account is not assigned to accounting.');
 }
