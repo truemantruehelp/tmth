@@ -32,13 +32,6 @@
             </li>
             
             
-            <li class="nav-item">
-                <a class="nav-link text-white <?php echo basename($_SERVER['PHP_SELF']) == 'donor_audit_reports.php' ? 'active' : ''; ?>" href="donor_audit_reports.php">
-                    <i class="fas fa-file-invoice-dollar me-2"></i>
-                    <span class="sidebar-text">Donor Audit Reports</span>
-                </a>
-            </li>
-
             <!-- Add other menu items similarly -->
         </ul>
     </div>
