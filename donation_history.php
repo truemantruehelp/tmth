@@ -4,8 +4,16 @@ require_once 'includes/tmth_assistant.php';
 
 header('Cache-Control: no-store, private');
 $account = tmthDonorAccount($pdo);
+$accessDenied = false;
 if ($account === null) {
-    redirect('login.php?next=donations');
+    if (!isLoggedIn() || (empty($_SESSION['password_authenticated']) && !isGuestUser())) {
+        redirect('login.php?next=donations');
+    }
+
+    // An authenticated non-donor account must not bounce between this page
+    // and login.php?next=donations. Show a clear access message instead.
+    http_response_code(403);
+    $accessDenied = true;
 }
 
 $page = max(1, min(100000, (int) filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT)));
@@ -15,6 +23,7 @@ $records = [];
 $trackingCode = null;
 $summary = ['completed_count' => 0, 'completed_amount' => 0, 'pending_count' => 0, 'pending_amount' => 0, 'all_count' => 0];
 
+if (!$accessDenied) {
 try {
     $query = $pdo->prepare("
         SELECT
@@ -37,6 +46,7 @@ try {
     error_log('TMTH donor history lookup failed');
     http_response_code(503);
     $error = true;
+}
 }
 
 $page_title = 'My Donations & Tracking';
@@ -69,7 +79,13 @@ include 'includes/header.php';
         </div>
     </section>
 
-    <?php if (!$error): ?>
+    <?php if ($accessDenied): ?>
+        <div class="alert alert-warning" role="alert">
+            <h2 class="h5">Donor account required</h2>
+            <p>This page is available to active donor accounts. You are signed in with an account that does not have donor access.</p>
+            <a class="btn btn-outline-primary" href="logout.php">Sign out and switch account</a>
+        </div>
+    <?php elseif (!$error): ?>
     <div class="row g-3 mb-4">
         <div class="col-sm-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><p class="text-muted small mb-1">Confirmed donations</p><div class="h4 mb-0">৳<?= number_format((float) $summary['completed_amount'], 2) ?></div><small class="text-muted"><?= (int) $summary['completed_count'] ?> donation(s)</small></div></div></div>
         <div class="col-sm-6 col-xl-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><p class="text-muted small mb-1">Pending verification</p><div class="h4 mb-0">৳<?= number_format((float) $summary['pending_amount'], 2) ?></div><small class="text-muted"><?= (int) $summary['pending_count'] ?> donation(s)</small></div></div></div>
