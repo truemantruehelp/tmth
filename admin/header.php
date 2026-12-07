@@ -260,6 +260,7 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
     <a href="applications.php" class="menu-item"><i class="fas fa-file-alt"></i><span class="menu-text">Applications</span></a>
     
     <a href="accounting.php" class="menu-item"><i class="fas fa-book"></i><span class="menu-text">Accounting</span></a>
+    <a href="donor_audit_reports.php" class="menu-item <?php echo basename($_SERVER['PHP_SELF'])=='donor_audit_reports.php'?'active':''; ?>"><i class="fas fa-file-invoice-dollar"></i><span class="menu-text">Donor audit reports</span></a>
     <a href="board_committee.php" class="menu-item"><i class="fas fa-users"></i><span class="menu-text">Board Committee</span></a>
     <a href="funding.php" class="menu-item"><i class="fas fa-hand-holding-heart"></i><span class="menu-text">Funding Opportunities</span></a>
     <a href="reports.php" class="menu-item"><i class="fas fa-chart-bar"></i><span class="menu-text">Reports</span></a>
