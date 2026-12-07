@@ -166,11 +166,12 @@ function tmthHostedAnswer(array $topics, bool $bangla): ?string
         return null;
     }
 
-    // cPanel stores this file one level above public_html.
-    $key = getenv('TMTH_GROQ_API_KEY');
+    // cPanel stores this file one level above public_html. The admin-managed
+    // private file takes precedence so changes in Site Settings take effect.
+    $keyFile = dirname(__DIR__, 2) . '/.tmth-groq-key';
+    $key = is_readable($keyFile) ? file_get_contents($keyFile, false, null, 0, 512) : '';
     if (!$key) {
-        $keyFile = dirname(__DIR__, 2) . '/.tmth-groq-key';
-        $key = is_readable($keyFile) ? file_get_contents($keyFile, false, null, 0, 512) : '';
+        $key = getenv('TMTH_GROQ_API_KEY');
     }
     $key = trim((string) $key);
     if (!preg_match('/\A[A-Za-z0-9_-]{16,255}\z/', $key)) {
