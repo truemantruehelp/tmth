@@ -109,18 +109,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bindValue(':photo', $uploads['photo'] ?? null);
                 $stmt->bindValue(':proof', $uploads['proof'] ?? null);
                 
-                // Execute
+                // Save the application and its one-time tracking reference together.
+                $pdo->beginTransaction();
                 if ($stmt->execute()) {
-                    $successMessage = '✅ Application submitted successfully! We will call you on ' . htmlspecialchars($mobile) . ' within 5 working days.';
+                    $applicationId = (int) $pdo->lastInsertId();
+                    $trackingCode = 'TMTH-' . strtoupper(bin2hex(random_bytes(16)));
+                    $tracking = $pdo->prepare(
+                        'INSERT INTO tmth_application_tracking (application_id, token_hash, public_status)
+                         VALUES (?, ?, ?)'
+                    );
+                    $tracking->execute([$applicationId, hash('sha256', $trackingCode), 'received']);
+                    $pdo->commit();
+
+                    $trackingUrl = htmlspecialchars(rtrim((string) SITE_URL, '/') . '/track_application.php', ENT_QUOTES, 'UTF-8');
+                    $successMessage = '✅ Application submitted successfully! We will call you within 5 working days.<br>'
+                        . '<strong>Save this private tracking code now: <code>' . htmlspecialchars($trackingCode, ENT_QUOTES, 'UTF-8') . '</code></strong><br>'
+                        . '<a href="' . $trackingUrl . '">Check your application status</a>';
                     // Clear form
                     $_POST = [];
                 } else {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
                     $errorMessage = 'Error submitting application. Please try again.';
                 }
-                
-            } catch(PDOException $e) {
-                $errorMessage = 'Database error: ' . $e->getMessage();
-                error_log("Application Error: " . $e->getMessage());
+
+            } catch(Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $errorMessage = 'The application could not be saved. Please try again.';
+                error_log("Application Error: " . get_class($e));
             }
         }
     }
