@@ -101,7 +101,7 @@ if ($campaign && filter_input(INPUT_GET, 'export') === 'csv') {
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="tmth-project-report-' . (int) $campaign['id'] . '.csv"');
     $out = fopen('php://output', 'w');
-    fwrite($out, "\\xEF\\xBB\\xBF");
+    fwrite($out, chr(239) . chr(187) . chr(191));
     fputcsv($out, ['Project', $safeCsv($campaign['title'])]);
     fputcsv($out, ['Your verified donations (BDT)', number_format($donorAmount, 2, '.', '')]);
     fputcsv($out, ['Total project income (BDT)', number_format($projectIncome, 2, '.', '')]);
