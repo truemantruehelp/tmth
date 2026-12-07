@@ -119,6 +119,8 @@ function tmthPublicTopics(PDO $pdo): array
             'TMTH aims to deliver 1,000 projects and will share progress updates. At a Glance shows verified donation, donor and activity figures when available.', 'index.php#at-a-glance'],
         ['Gallery', 'photo gallery pictures photos ছবি গ্যালারি',
             'Visit the website gallery to see photos of TMTH activities.', 'gallery.php'],
+        ['Track a financial help application', 'track application status case number tracking code আবেদন অবস্থা ট্র্যাকিং কোড',
+            'After submitting a financial help application, save the private tracking code shown on screen. Enter that code on the tracking page to see the latest public status. The page does not show private application details or staff notes.', 'track_application.php'],
         ['General applications', 'application apply assistance support আবেদন সহায়তা',
             'The TMTH website has a general Application page. GP appointments and skill development training have dedicated forms under GP & Training.', 'application.php'],
         ['Board Committee', 'board committee governance trustee কমিটি বোর্ড',
