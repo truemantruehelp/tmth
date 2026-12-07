@@ -75,6 +75,22 @@ The homepage displays the earliest recorded dates where available. Missing
 historical records require manual reconciliation before they contribute.
 
 
+## Financial help application tracking
+
+Apply `sql/application_tracking.sql` to the existing TMTH database before
+releasing this feature. New financial help applications receive a private,
+one-time tracking code after submission. The applicant must save the code;
+only its SHA-256 hash is stored by the website. Applicants can enter the code
+on `track_application.php` to see an administrator-managed public status.
+The lookup does not display names, phone numbers, addresses, application
+documents, private case details, or staff notes. Existing applications do not
+receive tracking codes automatically.
+
+Administrators update the applicant-facing status from the Applications page.
+Use only the predefined status choices; never put personal or case details in
+public status labels. Lost codes cannot be recovered; applicants should contact
+TMTH for assistance.
+
 ## New Applicants story workflow
 
 Back up the production database and site before releasing this feature. Apply
