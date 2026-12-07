@@ -10,16 +10,39 @@ include 'header.php';
 // Handle status updates
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     if (isset($_POST['update_status'])) {
-        $app_id = $_POST['app_id'];
-        $new_status = $_POST['status'];
+        $app_id = filter_input(INPUT_POST, 'app_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $new_status = (string) ($_POST['status'] ?? '');
+        $publicStatus = (string) ($_POST['public_tracking_status'] ?? '');
         $notes = trim($_POST['notes'] ?? '');
+        $allowedAppStatuses = ['pending', 'approved', 'rejected'];
+        $allowedPublicStatuses = [
+            'received', 'under_review', 'contacting_applicant', 'approved',
+            'awaiting_support', 'assistance_in_progress', 'completed', 'not_approved'
+        ];
 
-        try {
-            $stmt = $pdo->prepare("UPDATE applications SET status = ?, notes = ?, updated_at = NOW() WHERE id = ?");
-            $stmt->execute([$new_status, $notes, $app_id]);
-            $success = "Application status updated to " . ucfirst($new_status) . "!";
-        } catch (PDOException $e) {
-            $error = "Failed to update status: " . $e->getMessage();
+        if (!$app_id || !in_array($new_status, $allowedAppStatuses, true) ||
+            !in_array($publicStatus, $allowedPublicStatuses, true)) {
+            $error = 'Choose a valid application and public tracking status.';
+        } else {
+            try {
+                $pdo->beginTransaction();
+                $stmt = $pdo->prepare("UPDATE applications SET status = ?, notes = ?, updated_at = NOW() WHERE id = ?");
+                $stmt->execute([$new_status, $notes, $app_id]);
+                $tracking = $pdo->prepare(
+                    'UPDATE tmth_application_tracking
+                     SET public_status = ?, status_updated_at = UTC_TIMESTAMP()
+                     WHERE application_id = ?'
+                );
+                $tracking->execute([$publicStatus, $app_id]);
+                $pdo->commit();
+                $success = 'Application and public tracking status updated.';
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $error = 'Failed to update application status.';
+                error_log('Application status update failed: ' . get_class($e));
+            }
         }
     }
 
@@ -107,13 +130,14 @@ $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) 
 
 try {
     $stmt = $pdo->prepare("
-        SELECT a.*, 
-               CASE 
+        SELECT a.*, t.public_status AS public_tracking_status,
+               CASE
                    WHEN DATEDIFF(NOW(), a.application_date) <= 1 THEN 'bg-success'
                    WHEN DATEDIFF(NOW(), a.application_date) <= 3 THEN 'bg-warning'
                    ELSE 'bg-secondary'
                END as date_badge
-        FROM applications a 
+        FROM applications a
+        LEFT JOIN tmth_application_tracking t ON t.application_id = a.id
         $where_sql
         ORDER BY 
             CASE WHEN a.urgent = 1 THEN 0 ELSE 1 END,
@@ -385,6 +409,17 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                             <i class="fas fa-edit"></i>
                                         </button>
 
+                                        <?php if (!empty($app['public_tracking_status'])): ?>
+                                            <button type="button" class="btn btn-outline-primary" title="Update applicant-facing progress"
+                                                data-bs-toggle="modal" data-bs-target="#updateStatusModal"
+                                                data-app-id="<?php echo (int) $app['id']; ?>"
+                                                data-app-name="<?php echo htmlspecialchars($app['name'] ?? 'Applicant', ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-status="<?php echo htmlspecialchars($app['status'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-public-status="<?php echo htmlspecialchars($app['public_tracking_status'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-route"></i>
+                                            </button>
+                                        <?php endif; ?>
+
                                         <?php if ($app['status'] == 'pending'): ?>
                                             <button type="button" class="btn btn-outline-success" data-bs-toggle="modal"
                                                 data-bs-target="#updateStatusModal" data-app-id="<?php echo $app['id']; ?>"
@@ -462,9 +497,23 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label">Notes (Optional)</label>
+                        <label class="form-label" for="publicTrackingStatus">Applicant-facing progress</label>
+                        <select class="form-select" id="publicTrackingStatus" name="public_tracking_status" required>
+                            <option value="received">Application received</option>
+                            <option value="under_review">Under review</option>
+                            <option value="contacting_applicant">TMTH is contacting the applicant</option>
+                            <option value="approved">Application approved</option>
+                            <option value="awaiting_support">Waiting for assistance to be arranged</option>
+                            <option value="assistance_in_progress">Assistance is in progress</option>
+                            <option value="completed">Assistance completed</option>
+                            <option value="not_approved">Application review completed</option>
+                        </select>
+                        <div class="form-text">This status is public to anyone with the private tracking code. Do not put names, phone numbers, addresses, medical information, or case notes here.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Private staff notes</label>
                         <textarea class="form-control" name="notes" rows="3"
-                            placeholder="Add any notes or comments..."></textarea>
+                            placeholder="Private notes for TMTH staff only..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -725,9 +774,14 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                 const appId = button.getAttribute('data-app-id');
                 const appName = button.getAttribute('data-app-name');
                 const status = button.getAttribute('data-status');
+                const requestedPublicStatus = button.getAttribute('data-public-status');
+                const defaultPublicStatus = status === 'approved'
+                    ? 'awaiting_support'
+                    : (status === 'rejected' ? 'not_approved' : 'under_review');
 
                 document.getElementById('appId').value = appId;
                 document.getElementById('statusInput').value = status;
+                document.getElementById('publicTrackingStatus').value = requestedPublicStatus || defaultPublicStatus;
                 document.getElementById('appNameLabel').textContent = appName;
 
                 const statusText = status.charAt(0).toUpperCase() + status.slice(1);
