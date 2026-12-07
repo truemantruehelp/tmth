@@ -1,0 +1,651 @@
+<?php
+/**
+ * Role-protected APIs for TMTH staff and administrator workflows.
+ * The mobile client cannot use a staff route unless its bearer account has the matching assignment.
+ */
+function tmthApiExtended(PDO $pdo, string $method, array $segments, array $body): void
+{
+    $user = null;
+    $current = static function () use ($pdo, &$user): array {
+        $user ??= tmthApiCurrentUser($pdo);
+        return $user;
+    };
+    $admin = static function () use ($current): array {
+        $account = $current();
+        tmthApiRequireAdmin($account);
+        return $account;
+    };
+
+    if ($segments === ['staff', 'capabilities'] && $method === 'GET') {
+        $account = $current();
+        $caps = [
+            'admin' => ($account['role'] ?? '') === 'admin',
+            'gp' => tmthApiHasProgram($pdo, $account, 'gp'),
+            'training' => tmthApiHasProgram($pdo, $account, 'training'),
+            'accounting' => ($account['role'] ?? '') === 'admin',
+            'applicant_stories' => ($account['role'] ?? '') === 'admin',
+        ];
+        if (($account['role'] ?? '') !== 'admin') {
+            $q = $pdo->prepare('SELECT 1 FROM tmth_accountants WHERE user_id = ?');
+            $q->execute([(int) $account['id']]);
+            $caps['accounting'] = (bool) $q->fetchColumn();
+            $q = $pdo->prepare('SELECT 1 FROM tmth_applicant_story_staff WHERE user_id = ?');
+            $q->execute([(int) $account['id']]);
+            $caps['applicant_stories'] = (bool) $q->fetchColumn();
+        }
+        tmthApiOk(['user' => $account, 'capabilities' => $caps]);
+    }
+
+    if ($segments === ['me', 'profile'] && $method === 'PATCH') {
+        $account = $current();
+        $name = tmthApiString($body, 'name', 100, true);
+        $phone = tmthApiString($body, 'phone', 20);
+        $address = tmthApiString($body, 'address', 1000);
+        if ($phone !== null && !preg_match('/\A01[3-9][0-9]{8}\z/', $phone)) {
+            tmthApiError(422, 'validation_error', 'Enter a valid Bangladesh mobile number.', ['field' => 'phone']);
+        }
+        try {
+            $save = $pdo->prepare('UPDATE users SET name = ?, phone = ?, address = ? WHERE id = ? AND status = ?');
+            $save->execute([$name, $phone, $address, (int) $account['id'], 'active']);
+        } catch (PDOException $exception) {
+            if ((string) $exception->getCode() === '23000') {
+                tmthApiError(409, 'phone_in_use', 'That mobile number is already used by another account.');
+            }
+            throw $exception;
+        }
+        $account['name'] = $name;
+        $account['phone'] = $phone;
+        tmthApiOk($account);
+    }
+
+    if ($segments === ['impact'] && $method === 'GET') {
+        require_once __DIR__ . '/../../includes/accounting.php';
+        tmthApiOk(accountingImpact($pdo));
+    }
+
+    if ($segments === ['public-comments'] && $method === 'GET') {
+        $limit = min(50, max(1, (int) ($_GET['limit'] ?? 20)));
+        $q = $pdo->prepare("SELECT display_name, comment_text, published_at FROM tmth_public_comments
+            WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT ?");
+        $q->bindValue(1, $limit, PDO::PARAM_INT);
+        $q->execute();
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['public-comments'] && $method === 'POST') {
+        $name = tmthApiString($body, 'display_name', 80, true);
+        $phone = tmthApiString($body, 'mobile', 16, true);
+        $comment = tmthApiString($body, 'comment_text', 2000, true);
+        if (!preg_match('/\A01[3-9][0-9]{8}\z/', $phone)) {
+            tmthApiError(422, 'validation_error', 'Enter a valid Bangladesh mobile number.', ['field' => 'mobile']);
+        }
+        $q = $pdo->prepare("INSERT INTO tmth_public_comments
+            (submission_key, display_name, mobile, comment_text, status) VALUES (?, ?, ?, ?, 'pending')");
+        $q->execute([hash('sha256', random_bytes(32)), $name, $phone, $comment]);
+        tmthApiOk(['status' => 'pending'], 201);
+    }
+
+    if ($segments === ['research-submissions'] && $method === 'POST') {
+        $title = tmthApiString($body, 'title', 200, true);
+        $author = tmthApiString($body, 'author_name', 125, true);
+        $email = tmthApiString($body, 'author_email', 254, true);
+        $affiliation = tmthApiString($body, 'affiliation', 160);
+        $abstract = tmthApiString($body, 'abstract', 12000, true);
+        $url = tmthApiString($body, 'manuscript_url', 500, true);
+        $parts = parse_url($url);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            tmthApiError(422, 'validation_error', 'Enter a valid author email address.', ['field' => 'author_email']);
+        }
+        if (!filter_var($url, FILTER_VALIDATE_URL) || strtolower($parts['scheme'] ?? '') !== 'https' ||
+            empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            tmthApiError(422, 'validation_error', 'Manuscript URL must be a public HTTPS link.', ['field' => 'manuscript_url']);
+        }
+        $q = $pdo->prepare('INSERT INTO tmth_research_submissions
+            (submission_key, title, author_name, author_email, affiliation, abstract, manuscript_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $q->execute([hash('sha256', random_bytes(32)), $title, $author, $email, $affiliation, $abstract, $url]);
+        tmthApiOk(['status' => 'pending'], 201);
+    }
+
+    if ($segments === ['research-publications'] && $method === 'GET') {
+        $limit = min(50, max(1, (int) ($_GET['limit'] ?? 20)));
+        $q = $pdo->prepare("SELECT id, title, author_name, affiliation, abstract, manuscript_url, published_at
+            FROM tmth_research_submissions WHERE status = 'published'
+            ORDER BY published_at DESC, id DESC LIMIT ?");
+        $q->bindValue(1, $limit, PDO::PARAM_INT);
+        $q->execute();
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if (($segments[0] ?? '') === 'training-certificates' && isset($segments[1]) && count($segments) === 2 && $method === 'GET') {
+        $q = $pdo->prepare('SELECT certificate_id, recipient_name, course_title, batch, completed_on, issued_at
+            FROM tmth_training_certificates WHERE certificate_id = ? LIMIT 1');
+        $q->execute([strtoupper($segments[1])]);
+        $cert = $q->fetch();
+        if (!$cert) tmthApiError(404, 'not_found', 'Training certificate not found.');
+        tmthApiOk($cert);
+    }
+
+    if (($segments[0] ?? '') === 'doctor-service-certificates' && isset($segments[1]) && count($segments) === 2 && $method === 'GET') {
+        $registration = strtoupper(trim($segments[1]));
+        $q = $pdo->prepare('SELECT certificate_id, doctor_name, registration_number, service_role,
+            served_from, served_until, issued_at FROM tmth_gp_service_certificates
+            WHERE registration_number = ? ORDER BY served_from DESC, id DESC');
+        $q->execute([$registration]);
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['program-requests'] && $method === 'GET') {
+        $account = $current();
+        $allowed = [];
+        foreach (['gp', 'training'] as $program) {
+            if (tmthApiHasProgram($pdo, $account, $program)) $allowed[] = $program;
+        }
+        if (!$allowed) tmthApiError(403, 'forbidden', 'Your account is not assigned to programme requests.');
+        $filter = (string) ($_GET['program'] ?? '');
+        if ($filter !== '' && !in_array($filter, $allowed, true)) tmthApiError(403, 'forbidden', 'You cannot view that programme.');
+        $status = (string) ($_GET['status'] ?? '');
+        if ($status !== '' && !in_array($status, ['new', 'contacted', 'closed'], true)) {
+            tmthApiError(422, 'validation_error', 'Invalid status filter.');
+        }
+        $programs = $filter !== '' ? [$filter] : $allowed;
+        $where = ['program IN (' . implode(',', array_fill(0, count($programs), '?')) . ')'];
+        $params = $programs;
+        if ($status !== '') {
+            $where[] = 'status = ?';
+            $params[] = $status;
+        }
+        $before = max(0, (int) ($_GET['before'] ?? 0));
+        if ($before) {
+            $where[] = 'id < ?';
+            $params[] = $before;
+        }
+        $limit = min(50, max(1, (int) ($_GET['limit'] ?? 20)));
+        $q = $pdo->prepare('SELECT id, program, applicant_name, phone, status, created_at
+            FROM tmth_program_requests WHERE ' . implode(' AND ', $where) . ' ORDER BY id DESC LIMIT ?');
+        foreach ($params as $i => $value) $q->bindValue($i + 1, $value);
+        $q->bindValue(count($params) + 1, $limit, PDO::PARAM_INT);
+        $q->execute();
+        tmthApiOk(['items' => $q->fetchAll(), 'pagination' => ['limit' => $limit]]);
+    }
+
+    if (($segments[0] ?? '') === 'program-requests' && isset($segments[1]) && count($segments) === 2 && $method === 'PATCH') {
+        $account = $current();
+        $id = tmthApiInteger($segments[1], 'id', 1, PHP_INT_MAX);
+        $status = tmthApiString($body, 'status', 16, true);
+        if (!in_array($status, ['new', 'contacted', 'closed'], true)) tmthApiError(422, 'validation_error', 'Invalid status.');
+        $q = $pdo->prepare('SELECT program FROM tmth_program_requests WHERE id = ?');
+        $q->execute([$id]);
+        $program = $q->fetchColumn();
+        if (!$program) tmthApiError(404, 'not_found', 'Request not found.');
+        tmthApiRequireProgram($pdo, $account, (string) $program);
+        $pdo->prepare('UPDATE tmth_program_requests SET status = ? WHERE id = ?')->execute([$status, $id]);
+        tmthApiOk(['request_id' => $id, 'status' => $status]);
+    }
+
+    if (($segments[0] ?? '') === 'gp' && ($segments[1] ?? '') === 'patients' && isset($segments[2]) && count($segments) === 3 && $method === 'GET') {
+        $account = $current();
+        tmthApiRequireProgram($pdo, $account, 'gp');
+        require_once __DIR__ . '/../../includes/gp_patients.php';
+        require_once __DIR__ . '/../../includes/gp_clinical_safety.php';
+        $patientNumber = (string) $segments[2];
+        if (!gpPatientNumber($patientNumber)) tmthApiError(404, 'not_found', 'Patient not found.');
+        $q = $pdo->prepare('SELECT p.* FROM tmth_gp_patients p
+            WHERE p.patient_number = ? AND EXISTS (
+                SELECT 1 FROM tmth_gp_patient_requests link
+                JOIN tmth_gp_encounters encounter ON encounter.request_id = link.request_id
+                WHERE link.patient_id = p.id AND encounter.doctor_id = ?
+            )');
+        $q->execute([$patientNumber, (int) $account['id']]);
+        $patient = $q->fetch();
+        if (!$patient) tmthApiError(404, 'not_found', 'Patient not found.');
+        $q = $pdo->prepare('SELECT e.id, e.request_id, e.doctor_name, e.patient_name, e.birth_date,
+            e.history, e.assessment, e.recommendations, e.prescription, e.follow_up, e.created_at,
+            safety.allergies, safety.current_medicines
+            FROM tmth_gp_patient_requests link JOIN tmth_gp_encounters e ON e.request_id = link.request_id
+            LEFT JOIN tmth_gp_encounter_safety safety ON safety.encounter_id = e.id
+            WHERE link.patient_id = ? AND e.doctor_id = ? ORDER BY e.id DESC LIMIT 100');
+        $q->execute([(int) $patient['id'], (int) $account['id']]);
+        gpAudit($pdo, (int) $account['id'], 'patient_profile_view', null, null, (int) $patient['id']);
+        tmthApiOk(['patient' => $patient, 'encounters' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'dashboard'] && $method === 'GET') {
+        $admin();
+        tmthApiOk([
+            'users' => (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn(),
+            'campaigns' => (int) $pdo->query('SELECT COUNT(*) FROM campaigns')->fetchColumn(),
+            'active_campaigns' => (int) $pdo->query("SELECT COUNT(*) FROM campaigns WHERE status = 'active'")->fetchColumn(),
+            'applications_pending' => (int) $pdo->query("SELECT COUNT(*) FROM applications WHERE status = 'pending'")->fetchColumn(),
+            'donations_pending' => (int) $pdo->query("SELECT COUNT(*) FROM donations WHERE status = 'pending'")->fetchColumn(),
+        ]);
+    }
+
+    if ($segments === ['admin', 'applications'] && $method === 'GET') {
+        $admin();
+        $limit = min(100, max(1, (int) ($_GET['limit'] ?? 50)));
+        $before = max(0, (int) ($_GET['before'] ?? 0));
+        $q = $pdo->prepare('SELECT id, name, age, address, mobile, fund_purpose, story, urgent, status, notes, application_date, updated_at
+            FROM applications' . ($before ? ' WHERE id < ?' : '') . ' ORDER BY id DESC LIMIT ?');
+        $i = 1;
+        if ($before) $q->bindValue($i++, $before, PDO::PARAM_INT);
+        $q->bindValue($i, $limit, PDO::PARAM_INT);
+        $q->execute();
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if (($segments[0] ?? '') === 'admin' && ($segments[1] ?? '') === 'applications' && isset($segments[2]) && count($segments) === 3 && $method === 'PATCH') {
+        $admin();
+        $id = tmthApiInteger($segments[2], 'id', 1, PHP_INT_MAX);
+        $status = tmthApiString($body, 'status', 16, true);
+        $notes = tmthApiString($body, 'notes', 5000) ?? '';
+        if (!in_array($status, ['pending', 'approved', 'rejected'], true)) tmthApiError(422, 'validation_error', 'Invalid application status.');
+        $q = $pdo->prepare('UPDATE applications SET status = ?, notes = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?');
+        $q->execute([$status, $notes, $id]);
+        if (!$q->rowCount()) {
+            $check = $pdo->prepare('SELECT 1 FROM applications WHERE id = ?');
+            $check->execute([$id]);
+            if (!$check->fetchColumn()) tmthApiError(404, 'not_found', 'Application not found.');
+        }
+        tmthApiOk(['application_id' => $id, 'status' => $status]);
+    }
+
+    if ($segments === ['admin', 'donations'] && $method === 'GET') {
+        $admin();
+        $limit = min(100, max(1, (int) ($_GET['limit'] ?? 50)));
+        $before = max(0, (int) ($_GET['before'] ?? 0));
+        $q = $pdo->prepare('SELECT d.id, d.campaign_id, d.donor_id, d.donor_name, d.donor_email, d.donor_phone,
+            d.amount, d.payment_method, d.transaction_id, d.status, d.is_anonymous, d.message, d.created_at,
+            c.title AS campaign_title FROM donations d LEFT JOIN campaigns c ON c.id = d.campaign_id'
+            . ($before ? ' WHERE d.id < ?' : '') . ' ORDER BY d.id DESC LIMIT ?');
+        $i = 1;
+        if ($before) $q->bindValue($i++, $before, PDO::PARAM_INT);
+        $q->bindValue($i, $limit, PDO::PARAM_INT);
+        $q->execute();
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if (($segments[0] ?? '') === 'admin' && ($segments[1] ?? '') === 'donations' && isset($segments[2]) && count($segments) === 3 && $method === 'PATCH') {
+        $admin();
+        $id = tmthApiInteger($segments[2], 'id', 1, PHP_INT_MAX);
+        $status = tmthApiString($body, 'status', 16, true);
+        if (!in_array($status, ['pending', 'completed', 'failed', 'refunded'], true)) tmthApiError(422, 'validation_error', 'Invalid donation status.');
+        require_once __DIR__ . '/../../includes/accounting.php';
+        $pdo->beginTransaction();
+        try {
+            requireUnreconciledDonation($pdo, $id);
+            $q = $pdo->prepare('SELECT campaign_id, amount, status FROM donations WHERE id = ? FOR UPDATE');
+            $q->execute([$id]);
+            $donation = $q->fetch();
+            if (!$donation) throw new InvalidArgumentException('Donation not found.');
+            $delta = ($donation['status'] !== 'completed' && $status === 'completed') ? 1
+                : (($donation['status'] === 'completed' && $status !== 'completed') ? -1 : 0);
+            $pdo->prepare('UPDATE donations SET status = ? WHERE id = ?')->execute([$status, $id]);
+            if ($delta && $donation['campaign_id']) {
+                $movement = $delta > 0 ? $donation['amount'] : '-' . $donation['amount'];
+                $pdo->prepare('UPDATE campaigns SET raised_amount = raised_amount + ? WHERE id = ?')
+                    ->execute([$movement, $donation['campaign_id']]);
+            }
+            $pdo->commit();
+        } catch (DomainException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            tmthApiError(409, 'reconciled_donation', 'Manage this donation through the accounting ledger.');
+        } catch (InvalidArgumentException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            tmthApiError(404, 'not_found', 'Donation not found.');
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $exception;
+        }
+        tmthApiOk(['donation_id' => $id, 'status' => $status]);
+    }
+
+    if ($segments === ['admin', 'campaigns'] && $method === 'GET') {
+        $admin();
+        $q = $pdo->query('SELECT id, title, description, short_description, goal_amount, raised_amount,
+            category_id, image, start_date, end_date, status, featured, created_at, updated_at FROM campaigns ORDER BY id DESC');
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'campaigns'] && $method === 'POST') {
+        $account = $admin();
+        $title = tmthApiString($body, 'title', 255, true);
+        $description = tmthApiString($body, 'description', 20000, true);
+        $short = tmthApiString($body, 'short_description', 500);
+        $goal = $body['goal_amount'] ?? null;
+        if (!is_numeric($goal) || (float) $goal < 0 || (float) $goal > 1000000000) tmthApiError(422, 'validation_error', 'Invalid campaign goal amount.');
+        $category = isset($body['category_id']) && $body['category_id'] !== '' ? tmthApiInteger($body['category_id'], 'category_id', 1, PHP_INT_MAX) : null;
+        $status = tmthApiString($body, 'status', 16) ?? 'active';
+        if (!in_array($status, ['active', 'inactive', 'completed'], true)) tmthApiError(422, 'validation_error', 'Invalid campaign status.');
+        $q = $pdo->prepare('INSERT INTO campaigns (title, description, short_description, goal_amount, category_id, status, featured, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        $q->execute([$title, $description, $short, number_format((float) $goal, 2, '.', ''), $category, $status,
+            filter_var($body['featured'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0, (int) $account['id']]);
+        tmthApiOk(['campaign_id' => (int) $pdo->lastInsertId()], 201);
+    }
+
+    if (($segments[0] ?? '') === 'admin' && ($segments[1] ?? '') === 'campaigns' && isset($segments[2]) && count($segments) === 3 && $method === 'PATCH') {
+        $admin();
+        $id = tmthApiInteger($segments[2], 'id', 1, PHP_INT_MAX);
+        $changes = [];
+        foreach (['title' => 255, 'description' => 20000, 'short_description' => 500] as $key => $max) {
+            if (array_key_exists($key, $body)) $changes[$key] = tmthApiString($body, $key, $max);
+        }
+        if (isset($body['status'])) {
+            $status = tmthApiString($body, 'status', 16, true);
+            if (!in_array($status, ['active', 'inactive', 'completed'], true)) tmthApiError(422, 'validation_error', 'Invalid status.');
+            $changes['status'] = $status;
+        }
+        if (array_key_exists('featured', $body)) $changes['featured'] = filter_var($body['featured'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+        if (array_key_exists('goal_amount', $body)) {
+            if (!is_numeric($body['goal_amount']) || (float) $body['goal_amount'] < 0) tmthApiError(422, 'validation_error', 'Invalid goal amount.');
+            $changes['goal_amount'] = number_format((float) $body['goal_amount'], 2, '.', '');
+        }
+        if (!$changes) tmthApiError(422, 'validation_error', 'No supported campaign fields were supplied.');
+        $sets = implode(', ', array_map(static fn(string $field): string => $field . ' = ?', array_keys($changes)));
+        $q = $pdo->prepare('UPDATE campaigns SET ' . $sets . ', updated_at = UTC_TIMESTAMP() WHERE id = ?');
+        $q->execute([...array_values($changes), $id]);
+        tmthApiOk(['campaign_id' => $id, 'updated' => true]);
+    }
+
+    if ($segments === ['admin', 'users'] && $method === 'GET') {
+        $admin();
+        $limit = min(100, max(1, (int) ($_GET['limit'] ?? 50)));
+        $q = $pdo->prepare('SELECT id, name, email, phone, role, status, is_guest, created_at FROM users ORDER BY id DESC LIMIT ?');
+        $q->bindValue(1, $limit, PDO::PARAM_INT);
+        $q->execute();
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'program-staff'] && $method === 'GET') {
+        $admin();
+        $q = $pdo->query("SELECT u.id, u.name, u.email, u.status, s.program FROM tmth_program_staff s
+            JOIN users u ON u.id = s.user_id
+            UNION ALL
+            SELECT u.id, u.name, u.email, u.status, 'applicant_stories' AS program
+            FROM tmth_applicant_story_staff s JOIN users u ON u.id = s.user_id ORDER BY name");
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'program-staff'] && $method === 'POST') {
+        $account = $admin();
+        $userId = tmthApiInteger($body['user_id'] ?? null, 'user_id', 1, PHP_INT_MAX);
+        $program = tmthApiString($body, 'program', 32, true);
+        $password = tmthApiString($body, 'current_password', 128, true);
+        $q = $pdo->prepare('SELECT password FROM users WHERE id = ?');
+        $q->execute([(int) $account['id']]);
+        if (!password_verify($password, (string) $q->fetchColumn())) tmthApiError(403, 'reauthentication_required', 'Confirm the administrator password before changing access.');
+        $target = $pdo->prepare("SELECT id FROM users WHERE id = ? AND role = 'user' AND status = 'active' AND COALESCE(is_guest, 0) = 0");
+        $target->execute([$userId]);
+        if (!$target->fetchColumn()) tmthApiError(404, 'not_found', 'Active account not found.');
+        if ($program === 'applicant_stories') {
+            $q = $pdo->prepare('INSERT INTO tmth_applicant_story_staff (user_id, granted_by) VALUES (?, ?) ON DUPLICATE KEY UPDATE granted_by = VALUES(granted_by)');
+            $q->execute([$userId, (int) $account['id']]);
+        } elseif (in_array($program, ['gp', 'training'], true)) {
+            $q = $pdo->prepare('INSERT INTO tmth_program_staff (user_id, program) VALUES (?, ?) ON DUPLICATE KEY UPDATE program = VALUES(program)');
+            $q->execute([$userId, $program]);
+        } else {
+            tmthApiError(422, 'validation_error', 'Role must be gp, training or applicant_stories.');
+        }
+        tmthApiOk(['user_id' => $userId, 'program' => $program], 201);
+    }
+
+    if ($segments === ['admin', 'board-members'] && $method === 'GET') {
+        $admin();
+        $q = $pdo->query('SELECT id, full_name, position, appointed_on, ended_on, notes FROM tmth_board_members ORDER BY ended_on IS NULL DESC, position, full_name');
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'board-members'] && $method === 'POST') {
+        $account = $admin();
+        $name = tmthApiString($body, 'full_name', 150, true);
+        $position = tmthApiString($body, 'position', 100, true);
+        $appointed = tmthApiString($body, 'appointed_on', 10);
+        $ended = tmthApiString($body, 'ended_on', 10);
+        $notes = tmthApiString($body, 'notes', 2000);
+        foreach ([$appointed, $ended] as $date) {
+            if ($date !== null && !preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/', $date)) tmthApiError(422, 'validation_error', 'Use YYYY-MM-DD for board dates.');
+        }
+        $q = $pdo->prepare('INSERT INTO tmth_board_members (full_name, position, appointed_on, ended_on, notes, created_by) VALUES (?, ?, ?, ?, ?, ?)');
+        $q->execute([$name, $position, $appointed, $ended, $notes, (int) $account['id']]);
+        tmthApiOk(['id' => (int) $pdo->lastInsertId()], 201);
+    }
+
+    if ($segments === ['admin', 'funding-opportunities'] && $method === 'GET') {
+        $admin();
+        $q = $pdo->query('SELECT * FROM tmth_funding_opportunities ORDER BY deadline IS NULL, deadline, id DESC');
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'public-comments'] && $method === 'GET') {
+        $admin();
+        $status = (string) ($_GET['status'] ?? 'pending');
+        if (!in_array($status, ['pending', 'published', 'hidden'], true)) tmthApiError(422, 'validation_error', 'Invalid comment status.');
+        $q = $pdo->prepare('SELECT id, display_name, mobile, comment_text, status, created_at FROM tmth_public_comments WHERE status = ? ORDER BY id DESC LIMIT 100');
+        $q->execute([$status]);
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if (($segments[0] ?? '') === 'admin' && ($segments[1] ?? '') === 'public-comments' && isset($segments[2]) && count($segments) === 3 && $method === 'PATCH') {
+        $account = $admin();
+        $id = tmthApiInteger($segments[2], 'id', 1, PHP_INT_MAX);
+        $status = tmthApiString($body, 'status', 16, true);
+        if (!in_array($status, ['published', 'hidden', 'pending'], true)) tmthApiError(422, 'validation_error', 'Invalid comment status.');
+        $q = $pdo->prepare('UPDATE tmth_public_comments SET status = ?, published_at = IF(? = "published", COALESCE(published_at, UTC_TIMESTAMP()), NULL), reviewed_by = ? WHERE id = ?');
+        $q->execute([$status, $status, (int) $account['id'], $id]);
+        tmthApiOk(['id' => $id, 'status' => $status]);
+    }
+
+    if ($segments === ['admin', 'research-submissions'] && $method === 'GET') {
+        $admin();
+        $status = (string) ($_GET['status'] ?? 'pending');
+        if (!in_array($status, ['pending', 'published', 'declined'], true)) tmthApiError(422, 'validation_error', 'Invalid research status.');
+        $q = $pdo->prepare('SELECT id, title, author_name, author_email, affiliation, abstract, manuscript_url, status, submitted_at FROM tmth_research_submissions WHERE status = ? ORDER BY id DESC LIMIT 100');
+        $q->execute([$status]);
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if (($segments[0] ?? '') === 'admin' && ($segments[1] ?? '') === 'research-submissions' && isset($segments[2]) && count($segments) === 3 && $method === 'PATCH') {
+        $account = $admin();
+        $id = tmthApiInteger($segments[2], 'id', 1, PHP_INT_MAX);
+        $status = tmthApiString($body, 'status', 16, true);
+        if (!in_array($status, ['published', 'declined'], true)) tmthApiError(422, 'validation_error', 'Choose published or declined.');
+        $q = $pdo->prepare('UPDATE tmth_research_submissions SET status = ?, reviewed_by = ?, published_at = IF(? = "published", UTC_TIMESTAMP(), NULL) WHERE id = ?');
+        $q->execute([$status, (int) $account['id'], $status, $id]);
+        tmthApiOk(['id' => $id, 'status' => $status]);
+    }
+
+    if ($segments === ['accounting', 'entries'] && $method === 'GET') {
+        $account = $current();
+        tmthApiRequireAccountant($pdo, $account);
+        $limit = min(100, max(1, (int) ($_GET['limit'] ?? 50)));
+        $q = $pdo->prepare('SELECT id, entry_date, kind, category, amount, payment_method, reference, notes,
+            campaign_id, campaign_title, donor_id, donation_id, posted_at, reversal_at, reversal_reason, created_by
+            FROM tmth_ledger ORDER BY id DESC LIMIT ?');
+        $q->bindValue(1, $limit, PDO::PARAM_INT);
+        $q->execute();
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['accounting', 'entries'] && $method === 'POST') {
+        $account = $current();
+        tmthApiRequireAccountant($pdo, $account);
+        require_once __DIR__ . '/../../includes/accounting.php';
+        $providedKey = tmthApiHeader('Idempotency-Key');
+        $submissionKey = preg_match('/\A[A-Za-z0-9._:-]{16,128}\z/', $providedKey)
+            ? hash('sha256', $providedKey) : bin2hex(random_bytes(32));
+        try {
+            $pdo->beginTransaction();
+            accountingSaveDraft($pdo, $body, (int) $account['id'], $submissionKey);
+            $pdo->commit();
+        } catch (InvalidArgumentException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            tmthApiError(422, 'validation_error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $exception;
+        }
+        tmthApiOk(['status' => 'draft_saved'], 201);
+    }
+
+    if (($segments[0] ?? '') === 'accounting' && ($segments[1] ?? '') === 'entries' && isset($segments[2]) && count($segments) === 3 && $method === 'PATCH') {
+        $account = $current();
+        tmthApiRequireAccountant($pdo, $account);
+        require_once __DIR__ . '/../../includes/accounting.php';
+        $id = tmthApiInteger($segments[2], 'id', 1, PHP_INT_MAX);
+        $action = tmthApiString($body, 'action', 16, true);
+        $reason = tmthApiString($body, 'reason', 500) ?? '';
+        if (!in_array($action, ['post', 'reverse', 'discard'], true)) tmthApiError(422, 'validation_error', 'Invalid ledger action.');
+        try {
+            $pdo->beginTransaction();
+            accountingUpdate($pdo, $action, $id, (int) $account['id'], $reason);
+            $pdo->commit();
+        } catch (InvalidArgumentException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            tmthApiError(422, 'invalid_action', $exception->getMessage());
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $exception;
+        }
+        tmthApiOk(['id' => $id, 'action' => $action]);
+    }
+
+    if ($segments === ['doctor', 'notices'] && $method === 'GET') {
+        $account = $current();
+        tmthApiRequireProgram($pdo, $account, 'gp');
+        $q = $pdo->prepare('SELECT id, admin_id, message, created_at FROM tmth_gp_doctor_notices WHERE user_id = ?
+            UNION ALL SELECT id, admin_id, message, created_at FROM tmth_gp_doctor_broadcasts ORDER BY created_at DESC LIMIT 100');
+        $q->execute([(int) $account['id']]);
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['doctor', 'messages'] && $method === 'GET') {
+        $account = $current();
+        tmthApiRequireProgram($pdo, $account, 'gp');
+        $q = $pdo->prepare('SELECT id, message, created_at, read_at FROM tmth_gp_doctor_admin_messages WHERE user_id = ? ORDER BY id DESC LIMIT 100');
+        $q->execute([(int) $account['id']]);
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['doctor', 'messages'] && $method === 'POST') {
+        $account = $current();
+        tmthApiRequireProgram($pdo, $account, 'gp');
+        $message = tmthApiString($body, 'message', 1000, true);
+        $q = $pdo->prepare('INSERT INTO tmth_gp_doctor_admin_messages (user_id, submission_key, message) VALUES (?, ?, ?)');
+        $q->execute([(int) $account['id'], bin2hex(random_bytes(16)), $message]);
+        tmthApiOk(['message_id' => (int) $pdo->lastInsertId(), 'status' => 'sent'], 201);
+    }
+
+    if ($segments === ['admin', 'doctor-messages'] && $method === 'GET') {
+        $admin();
+        $q = $pdo->query('SELECT m.id, m.user_id, u.name, u.email, m.message, m.created_at, m.read_at
+            FROM tmth_gp_doctor_admin_messages m JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 200');
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'site-settings'] && $method === 'GET') {
+        $admin();
+        $q = $pdo->query("SELECT setting_key, setting_value FROM tmth_site_settings WHERE setting_key NOT LIKE '%api_key%'");
+        tmthApiOk($q->fetchAll(PDO::FETCH_KEY_PAIR));
+    }
+
+    if ($segments === ['admin', 'site-settings'] && $method === 'PATCH') {
+        $admin();
+        $allowedPages = ['index.php','campaigns.php','campaign.php','donate.php','application.php','programs.php',
+            'new_applicants.php','gallery.php','international_research.php','research_publications.php',
+            'free-ai-models.php','services_guide.php','gp-world-guide.php'];
+        $values = [];
+        foreach (['site_name' => 100, 'site_description' => 500] as $key => $max) {
+            if (array_key_exists($key, $body)) $values[$key] = tmthApiString($body, $key, $max);
+        }
+        $pages = $body['pages'] ?? [];
+        if (!is_array($pages)) tmthApiError(422, 'validation_error', 'Pages must be a JSON object.');
+        foreach ($pages as $script => $fields) {
+            if (!in_array($script, $allowedPages, true) || !is_array($fields)) tmthApiError(422, 'validation_error', 'Invalid page metadata key.');
+            foreach (['title' => 150, 'description' => 500] as $field => $max) {
+                if (array_key_exists($field, $fields)) {
+                    $value = $fields[$field];
+                    if (!is_string($value) || (function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value)) > $max) {
+                        tmthApiError(422, 'validation_error', 'Page metadata value is too long.');
+                    }
+                    $values['page:' . $script . ':' . $field] = trim($value);
+                }
+            }
+        }
+        if (!$values) tmthApiError(422, 'validation_error', 'No metadata fields supplied.');
+        $save = $pdo->prepare('INSERT INTO tmth_site_settings (setting_key, setting_value) VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
+        foreach ($values as $key => $value) $save->execute([$key, $value]);
+        tmthApiOk(['updated' => array_keys($values)]);
+    }
+
+    if ($segments === ['applicant-stories'] && $method === 'GET') {
+        $account = $current();
+        tmthApiRequireApplicantStaff($pdo, $account);
+        if (($account['role'] ?? '') === 'admin') {
+            $q = $pdo->query('SELECT id, application_id, created_by, display_name, summary, status, consent_recorded,
+                consent_method, consent_summary_public, consent_photos_public, consent_video_public,
+                created_at, updated_at, published_at FROM tmth_applicant_stories ORDER BY updated_at DESC LIMIT 200');
+        } else {
+            $q = $pdo->prepare('SELECT id, application_id, created_by, display_name, summary, status, consent_recorded,
+                consent_method, consent_summary_public, consent_photos_public, consent_video_public,
+                created_at, updated_at, published_at FROM tmth_applicant_stories
+                WHERE created_by = ? ORDER BY updated_at DESC LIMIT 100');
+            $q->execute([(int) $account['id']]);
+        }
+        tmthApiOk(['items' => $q->fetchAll()]);
+    }
+
+    if ($segments === ['admin', 'applicant-stories'] && $method === 'PATCH') {
+        $account = $admin();
+        $id = tmthApiInteger($body['id'] ?? null, 'id', 1, PHP_INT_MAX);
+        $action = tmthApiString($body, 'action', 16, true);
+        if (!in_array($action, ['approve', 'reject', 'archive', 'unpublish', 'withdraw'], true)) {
+            tmthApiError(422, 'validation_error', 'Invalid applicant story review action.');
+        }
+        $pdo->beginTransaction();
+        try {
+            $q = $pdo->prepare('SELECT consent_recorded, consent_summary_public, consent_photos_public,
+                consent_video_public, status FROM tmth_applicant_stories WHERE id = ? FOR UPDATE');
+            $q->execute([$id]);
+            $story = $q->fetch();
+            if (!$story) {
+                $pdo->rollBack();
+                tmthApiError(404, 'not_found', 'Applicant story not found.');
+            }
+            if (in_array($action, ['approve', 'publish'], true)) {
+                if (!(int) $story['consent_recorded'] || !(int) $story['consent_summary_public']) {
+                    throw new InvalidArgumentException('Recorded consent for the public summary is required.');
+                }
+                $media = $pdo->prepare('SELECT media_type, COUNT(*) AS total FROM tmth_applicant_story_media WHERE story_id = ? GROUP BY media_type');
+                $media->execute([$id]);
+                $types = $media->fetchAll(PDO::FETCH_KEY_PAIR);
+                if (!$types || (!empty($types['photo']) && !(int) $story['consent_photos_public']) ||
+                    (!empty($types['video']) && !(int) $story['consent_video_public'])) {
+                    throw new InvalidArgumentException('Approved media and matching publication consent are required.');
+                }
+                $pdo->prepare("UPDATE tmth_applicant_stories SET status='approved', approved_by=?, approved_at=UTC_TIMESTAMP(),
+                    privacy_reviewed_by=?, privacy_reviewed_at=UTC_TIMESTAMP(), published_at=UTC_TIMESTAMP() WHERE id=?")
+                    ->execute([(int) $account['id'], (int) $account['id'], $id]);
+            } elseif ($action === 'reject') {
+                $note = tmthApiString($body, 'note', 1000, true);
+                $pdo->prepare("UPDATE tmth_applicant_stories SET status='rejected', rejection_note=?, published_at=NULL WHERE id=?")
+                    ->execute([$note, $id]);
+            } elseif ($action === 'archive') {
+                $pdo->prepare("UPDATE tmth_applicant_stories SET status='archived', published_at=NULL WHERE id=?")->execute([$id]);
+            } else {
+                $pdo->prepare("UPDATE tmth_applicant_stories SET published_at=NULL WHERE id=?")->execute([$id]);
+            }
+            $pdo->commit();
+        } catch (InvalidArgumentException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            tmthApiError(422, 'validation_error', $exception->getMessage());
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $exception;
+        }
+        require_once __DIR__ . '/../../includes/new_applicant_stories.php';
+        tmthApplicantAudit($pdo, $id, (int) $account['id'], 'api_' . $action);
+        tmthApiOk(['story_id' => $id, 'action' => $action]);
+    }
+}
