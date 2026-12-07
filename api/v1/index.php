@@ -24,7 +24,7 @@ try {
     }
     tmthApiRateLimit($pdo, $rateScope, $rateLimit);
 
-    if ($method === 'POST') {
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
         $body = tmthApiJsonBody();
     }
 
