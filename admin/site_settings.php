@@ -34,8 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $changed = [];
-    $newKey = trim((string) ($_POST['groq_api_key'] ?? ''));
-    $removeKey = isset($_POST['remove_groq_api_key']);
+    $newKey = ($_POST['action'] ?? '') === 'save_key' ? trim((string) ($_POST['groq_api_key'] ?? '')) : '';
+    $removeKey = ($_POST['action'] ?? '') === 'save_key' && isset($_POST['remove_groq_api_key']);
     if ($newKey !== '' || $removeKey) {
         if ($removeKey) {
             if (is_file($keyPath) && !@unlink($keyPath)) {
@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($metadataAvailable && $error === '') {
+    if (($_POST['action'] ?? '') === 'save_metadata' && $metadataAvailable && $error === '') {
         try {
             $save = $pdo->prepare('INSERT INTO tmth_site_settings (setting_key, setting_value) VALUES (?, ?)
                 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
