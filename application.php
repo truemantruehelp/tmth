@@ -193,18 +193,6 @@ include 'includes/header.php';
         </div>
     </div>
 
-    <!-- Donor transparency report link -->
-    <section class="card border-0 shadow-sm mb-4 border-start border-success border-4" aria-labelledby="donorReportsTitle">
-        <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div>
-                <h2 class="h5 mb-1" id="donorReportsTitle"><i class="fas fa-hand-holding-heart text-success me-2"></i>Already donated to TMTH?</h2>
-                <p class="text-muted mb-1">Sign in to check your verified donations, project spending reports, and recipient updates.</p>
-                <p class="small text-muted mb-0" lang="bn">অনুদানের হিসাব, প্রকল্পের ব্যয়ের প্রতিবেদন ও সহায়তাপ্রাপ্ত ব্যক্তির আপডেট দেখতে লগইন করুন।</p>
-            </div>
-            <a class="btn btn-success" href="donation_history.php">View donation reports · অনুদানের প্রতিবেদন</a>
-        </div>
-    </section>
-
     <!-- Messages -->
     <?php if ($successMessage): ?>
         <div class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
