@@ -93,7 +93,7 @@ include 'includes/header.php';
             <div class="table-responsive">
                 <table class="table table-hover align-middle">
                     <caption class="visually-hidden">Donations linked to your account, newest first</caption>
-                    <thead><tr><th scope="col">Date</th><th scope="col">Campaign</th><th scope="col">Amount</th><th scope="col">Payment method</th><th scope="col">Status</th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Campaign</th><th scope="col">Amount</th><th scope="col">Payment method</th><th scope="col">Status</th><th scope="col">Project report</th></tr></thead>
                     <tbody>
                     <?php foreach (array_slice($records, 0, $size) as $record): ?>
                         <?php $status = strtolower((string) ($record['status'] ?? '')); $badge = $status === 'completed' ? 'success' : ($status === 'pending' ? 'warning text-dark' : 'secondary'); ?>
