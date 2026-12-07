@@ -201,9 +201,11 @@ $expenses = $pdo->query(
 )->fetchAll(PDO::FETCH_ASSOC);
 $recipients = $pdo->query(
     "SELECT r.id, r.campaign_id, c.title AS campaign_title, r.application_id, r.display_name,
-            r.profile_consent_method, r.phone_consent, r.phone_consent_method, r.withdrawn_at
+            r.profile_consent_method, r.profile_consent_at, r.phone_consent,
+            r.phone_consent_method, r.phone_consent_at, r.withdrawn_at, u.name AS recorded_by_name
      FROM tmth_donor_report_recipients r
      JOIN campaigns c ON c.id = r.campaign_id
+     JOIN users u ON u.id = r.recorded_by
      WHERE r.withdrawn_at IS NULL
      ORDER BY r.updated_at DESC, r.id DESC LIMIT 200"
 )->fetchAll(PDO::FETCH_ASSOC);
