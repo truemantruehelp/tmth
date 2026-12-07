@@ -159,26 +159,36 @@ try {
         if ($duplicate->fetchColumn()) {
             tmthApiError(409, 'account_exists', 'An account already uses that email address or phone number.');
         }
+        $token = bin2hex(random_bytes(32));
+        $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+30 days');
         try {
+            $pdo->beginTransaction();
             $insert = $pdo->prepare(
                 "INSERT INTO users (name, email, phone, password, role, status, is_guest)
                  VALUES (?, ?, ?, ?, 'user', 'active', 0)"
             );
             $insert->execute([$name, $email, $phone, password_hash((string) $password, PASSWORD_DEFAULT)]);
+            $userId = (int) $pdo->lastInsertId();
+            $saveToken = $pdo->prepare(
+                'INSERT INTO tmth_api_tokens (user_id, token_hash, device_name, expires_at)
+                 VALUES (?, ?, ?, ?)'
+            );
+            $saveToken->execute([$userId, hash('sha256', $token), $deviceName, $expiresAt->format('Y-m-d H:i:s')]);
+            $pdo->commit();
         } catch (PDOException $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             if ((string) $exception->getCode() === '23000') {
                 tmthApiError(409, 'account_exists', 'An account already uses that email address or phone number.');
             }
             throw $exception;
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
         }
-        $userId = (int) $pdo->lastInsertId();
-        $token = bin2hex(random_bytes(32));
-        $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('+30 days');
-        $saveToken = $pdo->prepare(
-            'INSERT INTO tmth_api_tokens (user_id, token_hash, device_name, expires_at)
-             VALUES (?, ?, ?, ?)'
-        );
-        $saveToken->execute([$userId, hash('sha256', $token), $deviceName, $expiresAt->format('Y-m-d H:i:s')]);
         tmthApiOk([
             'access_token' => $token,
             'token_type' => 'Bearer',
