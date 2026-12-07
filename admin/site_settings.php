@@ -83,23 +83,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (($_POST['action'] ?? '') === 'save_metadata' && $metadataAvailable && $error === '') {
         try {
-            $save = $pdo->prepare('INSERT INTO tmth_site_settings (setting_key, setting_value) VALUES (?, ?)
-                ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
             $siteName = trim((string) ($_POST['site_name'] ?? ''));
             $siteDescription = trim((string) ($_POST['site_description'] ?? ''));
             if ($siteName === '' || tmthSettingsLength($siteName) > 100 || tmthSettingsLength($siteDescription) > 500) {
                 throw new InvalidArgumentException('Enter a site name (up to 100 characters) and a description (up to 500 characters).');
             }
-            $save->execute(['site_name', $siteName]);
-            $save->execute(['site_description', $siteDescription]);
+            $pageValues = [];
             foreach ($pages as $script => $label) {
                 $title = trim((string) ($_POST['page_title'][$script] ?? ''));
                 $description = trim((string) ($_POST['page_description'][$script] ?? ''));
                 if (tmthSettingsLength($title) > 150 || tmthSettingsLength($description) > 500) {
                     throw new InvalidArgumentException('Page titles are limited to 150 characters and descriptions to 500 characters.');
                 }
-                $save->execute(['page:' . $script . ':title', $title]);
-                $save->execute(['page:' . $script . ':description', $description]);
+                $pageValues[$script] = [$title, $description];
+            }
+
+            $pdo->beginTransaction();
+            try {
+                $save = $pdo->prepare('INSERT INTO tmth_site_settings (setting_key, setting_value) VALUES (?, ?)
+                    ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)');
+                $save->execute(['site_name', $siteName]);
+                $save->execute(['site_description', $siteDescription]);
+                foreach ($pageValues as $script => [$title, $description]) {
+                    $save->execute(['page:' . $script . ':title', $title]);
+                    $save->execute(['page:' . $script . ':description', $description]);
+                }
+                $pdo->commit();
+            } catch (Throwable $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
             }
             $metadata = array_merge($metadata, [
                 'site_name' => $siteName,
