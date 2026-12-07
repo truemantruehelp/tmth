@@ -6,8 +6,8 @@ $path = tmthApiRequestPath();
 $segments = array_values(array_filter(explode('/', trim($path, '/')), 'strlen'));
 $body = [];
 
-if ($method !== 'GET' && $method !== 'POST') {
-    header('Allow: GET, POST, OPTIONS');
+if (!in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+    header('Allow: GET, POST, PUT, PATCH, DELETE, OPTIONS');
     tmthApiError(405, 'method_not_allowed', 'This endpoint does not support that HTTP method.');
 }
 if (count($segments) > 4) {
@@ -419,6 +419,8 @@ try {
         ]);
     }
 
+    require_once __DIR__ . '/extended.php';
+    tmthApiExtended($pdo, $method, $segments, $body);
     tmthApiError(404, 'not_found', 'API endpoint not found.');
 } catch (PDOException $exception) {
     error_log('TMTH API database operation failed');
