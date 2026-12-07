@@ -307,7 +307,7 @@ include __DIR__ . '/header.php';
             <h2 class="h5">Published recipient profiles</h2>
             <?php if (!$recipients): ?><p class="text-muted">No active recipient profiles.</p><?php else: ?>
                 <div class="table-responsive"><table class="table">
-                    <thead><tr><th>Project</th><th>Display name</th><th>Application ID</th><th>Profile consent</th><th>Full phone shared</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Project</th><th>Display name</th><th>Application ID</th><th>Profile consent</th><th>Phone consent</th><th>Recorded by / time</th><th>Action</th></tr></thead>
                     <tbody><?php foreach ($recipients as $recipient): ?>
                         <tr>
                             <td><?= donorAuditEscape((string) $recipient['campaign_title']) ?></td>
