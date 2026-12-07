@@ -90,6 +90,47 @@ $allocatedSpend = $projectIncome > 0
     ? min($donorAmount, $projectSpent * ($donorAmount / $projectIncome))
     : 0.0;
 $remainingAllocation = max(0.0, $donorAmount - $allocatedSpend);
+$publishedExpenses = array_sum(array_map(static fn(array $expense): float => (float) $expense['amount'], $expenses));
+$undisclosedExpenseAmount = max(0.0, $projectSpent - $publishedExpenses);
+
+if ($campaign && filter_input(INPUT_GET, 'export') === 'csv') {
+    $safeCsv = static function ($value): string {
+        $text = (string) $value;
+        return preg_match('/\\A[=+@-]/', $text) ? "'" . $text : $text;
+    };
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="tmth-project-report-' . (int) $campaign['id'] . '.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\\xEF\\xBB\\xBF");
+    fputcsv($out, ['Project', $safeCsv($campaign['title'])]);
+    fputcsv($out, ['Your verified donations (BDT)', number_format($donorAmount, 2, '.', '')]);
+    fputcsv($out, ['Total project income (BDT)', number_format($projectIncome, 2, '.', '')]);
+    fputcsv($out, ['Total project spending (BDT)', number_format($projectSpent, 2, '.', '')]);
+    fputcsv($out, ['Estimated spend allocated to your donations (BDT)', number_format($allocatedSpend, 2, '.', '')]);
+    fputcsv($out, ['Unitemized project spending (BDT)', number_format($undisclosedExpenseAmount, 2, '.', '')]);
+    fputcsv($out, []);
+    fputcsv($out, ['Expense date', 'Category', 'Amount (BDT)', 'Administrator-published audit note']);
+    foreach ($expenses as $expense) {
+        fputcsv($out, [
+            $safeCsv($expense['entry_date']),
+            $safeCsv($expense['category']),
+            number_format((float) $expense['amount'], 2, '.', ''),
+            $safeCsv($expense['public_summary']),
+        ]);
+    }
+    fputcsv($out, []);
+    fputcsv($out, ['Recipient-approved name', 'Recipient-approved summary', 'Mobile (only if recipient consented to share with donors)']);
+    foreach ($recipients as $recipient) {
+        fputcsv($out, [
+            $safeCsv($recipient['display_name']),
+            $safeCsv($recipient['public_summary']),
+            $safeCsv($recipient['consented_mobile'] ?? ''),
+        ]);
+    }
+    fclose($out);
+    exit;
+}
+
 $page_title = 'Project spending report | TMTH';
 include __DIR__ . '/includes/header.php';
 ?>
@@ -102,6 +143,10 @@ include __DIR__ . '/includes/header.php';
         <a class="btn btn-outline-primary" href="donation_history.php">Back to my donations</a>
     <?php else: ?>
         <p><?= htmlspecialchars((string) ($campaign['short_description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+        <p><a class="btn btn-outline-secondary btn-sm" href="donor_project_report.php?campaign=<?= (int) $campaign['id'] ?>&amp;export=csv">Download this report as CSV</a></p>
+        <?php if ($undisclosedExpenseAmount > 0.009): ?>
+            <div class="alert alert-warning">Some project expenses are not yet itemized in this donor report: ৳<?= number_format($undisclosedExpenseAmount, 2) ?>. TMTH’s overall spending total includes them.</div>
+        <?php endif; ?>
         <div class="alert alert-info">
             Project funds are pooled. “Estimated amount spent from your donations” is allocated in proportion to your verified project donations and the project's total posted income. It is an allocation estimate, not a claim that particular cash notes were individually traced.
         </div>
