@@ -17,12 +17,15 @@ try {
     $canEnterAccounts = false;
 }
 
-function tmthChatDonorReport(PDO $pdo): array
+function tmthChatDonorReport(PDO $pdo, ?int $verifiedAccount = null): array
 {
-    $account = empty($_SESSION['password_authenticated']) || isGuestUser() ? null : tmthDonorAccount($pdo);
+    $account = $verifiedAccount;
+    if ($account === null && !empty($_SESSION['password_authenticated']) && !isGuestUser()) {
+        $account = tmthDonorAccount($pdo);
+    }
     if ($account === null) {
         return [
-            'text' => 'Sign in to your TMTH donor account to see your account name, project spending and published recipients.',
+            'text' => 'To see your project spending without signing in, type: Verify donor your-registered-email@example.com.',
             'links' => [['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat']],
         ];
     }
@@ -74,6 +77,78 @@ function tmthChatDonorReport(PDO $pdo): array
     return ['text' => implode("\n", $lines), 'links' => $links];
 }
 
+function tmthChatSendDonorCode(PDO $pdo, string $email): string
+{
+    $message = 'If this email belongs to an eligible donor account, TMTH will send a code. Type Verify followed by the six-digit code in this chat within 10 minutes.';
+    if (($_SESSION['tmth_donor_code_next_request'] ?? 0) > time()) {
+        return $message;
+    }
+    $_SESSION['tmth_donor_code_next_request'] = time() + 60;
+    unset($_SESSION['tmth_donor_code']);
+
+    $user = $pdo->prepare(
+        "SELECT id, email FROM users WHERE email = ? AND status = 'active' AND role = 'user'
+         AND COALESCE(is_guest, 0) = 0 LIMIT 1"
+    );
+    $user->execute([$email]);
+    $account = $user->fetch(PDO::FETCH_ASSOC);
+    if (!$account || !filter_var($account['email'], FILTER_VALIDATE_EMAIL)) {
+        return $message;
+    }
+
+    $key = hash('sha256', strtolower($account['email']), true);
+    $limit = $pdo->prepare(
+        'INSERT IGNORE INTO tmth_chat_email_code_limits (address_key, next_send_at) VALUES (?, UTC_TIMESTAMP())'
+    );
+    $limit->execute([$key]);
+    $limit = $pdo->prepare(
+        'UPDATE tmth_chat_email_code_limits SET next_send_at = UTC_TIMESTAMP() + INTERVAL 2 MINUTE
+         WHERE address_key = ? AND next_send_at <= UTC_TIMESTAMP()'
+    );
+    $limit->execute([$key]);
+    if ($limit->rowCount() !== 1) {
+        return $message;
+    }
+
+    $code = (string) random_int(100000, 999999);
+    $headers = "From: TMTH <noreply@tmth.online>\r\nContent-Type: text/plain; charset=UTF-8\r\n";
+    if (sendEmail($account['email'], 'TMTH donor chat verification', "Your TMTH donor chat code is " . $code
+        . ". It expires in 10 minutes. Enter it only in the TMTH chat that requested it.", $headers)) {
+        $_SESSION['tmth_donor_code'] = [
+            'id' => (int) $account['id'],
+            'email' => $account['email'],
+            'hash' => password_hash($code, PASSWORD_DEFAULT),
+            'expires' => time() + 600,
+            'attempts' => 0,
+        ];
+    }
+    return $message;
+}
+
+function tmthChatVerifyDonorCode(PDO $pdo, string $code): array
+{
+    $failure = ['text' => 'The code could not be verified. Try again or request a new code with Verify donor followed by your registered email.', 'links' => []];
+    $challenge = $_SESSION['tmth_donor_code'] ?? null;
+    if (!$challenge || $challenge['expires'] <= time()) {
+        unset($_SESSION['tmth_donor_code']);
+        return $failure;
+    }
+    if (!password_verify($code, $challenge['hash'])) {
+        if (++$_SESSION['tmth_donor_code']['attempts'] >= 5) {
+            unset($_SESSION['tmth_donor_code']);
+        }
+        return $failure;
+    }
+
+    unset($_SESSION['tmth_donor_code']);
+    $user = $pdo->prepare(
+        "SELECT id FROM users WHERE id = ? AND email = ? AND status = 'active' AND role = 'user'
+         AND COALESCE(is_guest, 0) = 0"
+    );
+    $user->execute([$challenge['id'], $challenge['email']]);
+    return $user->fetchColumn() ? tmthChatDonorReport($pdo, $challenge['id']) : $failure;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $answer = ['text' => '', 'links' => []];
@@ -84,6 +159,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (strlen($question) > 1200 || $question === '' || !preg_match('//u', $question)) {
         http_response_code(422);
         $answer['text'] = 'Enter a short question.';
+    } elseif (preg_match('/\AVerify donor\s+(\S+)\z/i', $question, $matches) && filter_var($matches[1], FILTER_VALIDATE_EMAIL)) {
+        try {
+            $answer['text'] = tmthChatSendDonorCode($pdo, $matches[1]);
+        } catch (PDOException $exception) {
+            error_log('TMTH donor chat email verification unavailable');
+            $answer['text'] = 'Email verification is temporarily unavailable. Please try again later.';
+        }
+    } elseif (preg_match('/\AVerify\s+([0-9]{6})\z/i', $question, $matches)) {
+        try {
+            $answer = tmthChatVerifyDonorCode($pdo, $matches[1]);
+        } catch (PDOException $exception) {
+            error_log('TMTH donor chat verified report unavailable');
+            $answer['text'] = 'Your project report is temporarily unavailable. Please try again later.';
+        }
     } elseif (preg_match('/password|passcode|\botp\b|পাসওয়ার্ড|ওটিপি/iu', $question)) {
         $answer['text'] = 'Use TMTH sign-in for account access. Keep passwords and verification codes out of chat.';
         $answer['links'][] = ['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat'];
