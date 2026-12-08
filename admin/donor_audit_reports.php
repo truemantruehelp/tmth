@@ -188,27 +188,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$campaigns = $pdo->query('SELECT id, title FROM campaigns ORDER BY title')->fetchAll(PDO::FETCH_ASSOC);
-$expenses = $pdo->query(
-    "SELECT l.id, l.campaign_id, COALESCE(c.title, l.campaign_title) AS campaign_title,
-            l.entry_date, l.category, l.amount, d.public_summary, d.unpublished_at
-     FROM tmth_ledger l
-     LEFT JOIN campaigns c ON c.id = l.campaign_id
-     LEFT JOIN tmth_donor_audit_expenses d ON d.ledger_id = l.id
-     WHERE l.kind = 'expense' AND l.campaign_id IS NOT NULL
-       AND l.posted_at IS NOT NULL AND l.reversal_at IS NULL
-     ORDER BY l.entry_date DESC, l.id DESC LIMIT 200"
-)->fetchAll(PDO::FETCH_ASSOC);
-$recipients = $pdo->query(
-    "SELECT r.id, r.campaign_id, c.title AS campaign_title, r.application_id, r.display_name,
-            r.profile_consent_method, r.profile_consent_at, r.phone_consent,
-            r.phone_consent_method, r.phone_consent_at, r.withdrawn_at, u.name AS recorded_by_name
-     FROM tmth_donor_report_recipients r
-     JOIN campaigns c ON c.id = r.campaign_id
-     JOIN users u ON u.id = r.recorded_by
-     WHERE r.withdrawn_at IS NULL
-     ORDER BY r.updated_at DESC, r.id DESC LIMIT 200"
-)->fetchAll(PDO::FETCH_ASSOC);
+$reportLoadError = '';
+try {
+    $campaigns = $pdo->query('SELECT id, title FROM campaigns ORDER BY title')->fetchAll(PDO::FETCH_ASSOC);
+    $expenses = $pdo->query(
+        "SELECT l.id, l.campaign_id, COALESCE(c.title, l.campaign_title) AS campaign_title,
+                l.entry_date, l.category, l.amount, d.public_summary, d.unpublished_at
+         FROM tmth_ledger l
+         LEFT JOIN campaigns c ON c.id = l.campaign_id
+         LEFT JOIN tmth_donor_audit_expenses d ON d.ledger_id = l.id
+         WHERE l.kind = 'expense' AND l.campaign_id IS NOT NULL
+           AND l.posted_at IS NOT NULL AND l.reversal_at IS NULL
+         ORDER BY l.entry_date DESC, l.id DESC LIMIT 200"
+    )->fetchAll(PDO::FETCH_ASSOC);
+    $recipients = $pdo->query(
+        "SELECT r.id, r.campaign_id, c.title AS campaign_title, r.application_id, r.display_name,
+                r.profile_consent_method, r.profile_consent_at, r.phone_consent,
+                r.phone_consent_method, r.phone_consent_at, r.withdrawn_at, u.name AS recorded_by_name
+         FROM tmth_donor_report_recipients r
+         JOIN campaigns c ON c.id = r.campaign_id
+         JOIN users u ON u.id = r.recorded_by
+         WHERE r.withdrawn_at IS NULL
+         ORDER BY r.updated_at DESC, r.id DESC LIMIT 200"
+    )->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $exception) {
+    http_response_code(503);
+    $sqlState = (string) $exception->getCode();
+    error_log('TMTH donor audit report load failed. SQLSTATE: ' . $sqlState);
+    $reportLoadError = in_array($sqlState, ['42S02', '42S22'], true)
+        ? 'The database schema is incomplete. Check that sql/accounting_impact.sql and sql/donor_project_reports.sql have been applied.'
+        : 'The report could not load. Check the server error log for the database error code.';
+}
 
 include __DIR__ . '/header.php';
 ?>
@@ -219,6 +229,9 @@ include __DIR__ . '/header.php';
     <?php if ($success !== ''): ?><div class="alert alert-success" role="status"><?= donorAuditEscape($success) ?></div><?php endif; ?>
     <?php if ($error !== ''): ?><div class="alert alert-danger" role="alert"><?= donorAuditEscape($error) ?></div><?php endif; ?>
 
+    <?php if ($reportLoadError !== ''): ?>
+        <div class="alert alert-danger" role="alert"><?= donorAuditEscape($reportLoadError) ?></div>
+    <?php else: ?>
     <div class="alert alert-warning">
         Only publish a spending summary after reviewing the posted ledger entry. Do not disclose private notes, payment references, NID, address, private medical information, or other application details.
         Recipient profiles and mobile-number disclosure require the recipient’s separate, explicit consent. Leave consent boxes unchecked unless the recipient has agreed.
@@ -327,5 +340,6 @@ include __DIR__ . '/header.php';
             <?php endif; ?>
         </div>
     </section>
+    <?php endif; ?>
 </main>
 <?php include __DIR__ . '/footer.php'; ?>
