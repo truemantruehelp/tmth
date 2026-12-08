@@ -1,6 +1,7 @@
 <?php
 // campaign.php
 require_once 'includes/config.php';
+require_once __DIR__ . '/includes/campaign_cover.php';
 
 $campaign_id = $_GET['id'] ?? 0;
 
@@ -95,9 +96,13 @@ if (isset($campaign['end_date']) && $campaign['end_date'] != '0000-00-00') {
             <div class="col-lg-8" data-aos="fade-right">
                 <div class="campaign-main-card card border-0 shadow-sm mb-4">
                     <div class="campaign-image-container">
-                        <img src="<?php echo $campaign['image'] ?: 'assets/images/default-campaign.jpg'; ?>" 
+                        <?php [$cover, $illustration] = tmthCampaignCover($campaign); ?>
+                        <img src="<?= htmlspecialchars($cover, ENT_QUOTES, 'UTF-8') ?>" decoding="async" 
                              class="campaign-main-image" 
                              alt="<?php echo htmlspecialchars($campaign['title']); ?>">
+                        <?php if ($illustration): ?>
+                            <span class="campaign-cover-caption">Illustrative image</span>
+                        <?php endif; ?>
                         <div class="campaign-image-overlay">
                             <span class="badge campaign-image-badge">
                                 <?php echo number_format($progress, 1); ?>% Funded
@@ -328,6 +333,19 @@ if (isset($campaign['end_date']) && $campaign['end_date'] != '0000-00-00') {
 </section>
 
 <style>
+.campaign-cover-caption {
+    position: absolute;
+    right: .75rem;
+    bottom: .75rem;
+    z-index: 2;
+    padding: .2rem .45rem;
+    border-radius: .25rem;
+    color: #fff;
+    background: rgba(12, 24, 20, .88);
+    font-size: .72rem;
+    pointer-events: none;
+}
+
 /* Campaign Page Specific Styles */
 .page-header-section {
     position: relative;

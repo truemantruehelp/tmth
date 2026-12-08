@@ -1,6 +1,7 @@
 <?php
 // campaigns.php
 require_once 'includes/config.php';
+require_once __DIR__ . '/includes/campaign_cover.php';
 $page_title = "All Campaigns";
 
 // Get filter parameters
@@ -161,9 +162,15 @@ include 'includes/header.php';
             <div class="col-lg-9" data-aos="fade-up">
                 <?php if(empty($campaigns)): ?>
                     <div class="empty-state text-center py-5">
+                        <?php if ($current_category !== 'All Campaigns'): ?>
+                            <?php [$categoryCover] = tmthCampaignCover(['title' => $current_category]); ?>
+                            <img src="<?= htmlspecialchars($categoryCover, ENT_QUOTES, 'UTF-8') ?>"
+                                 alt="" class="campaign-category-cover mb-4" decoding="async">
+                        <?php else: ?>
                         <div class="empty-icon mb-4">
                             <i class="fas fa-search fa-3x text-muted"></i>
                         </div>
+                        <?php endif; ?>
                         <h4 class="text-muted mb-3">No Campaigns Found</h4>
                         <p class="text-muted mb-4">We couldn't find any campaigns in this category.</p>
                         <a href="campaigns.php" class="btn btn-primary btn-lg">
@@ -201,8 +208,12 @@ include 'includes/header.php';
                         <div class="col-xl-4 col-lg-6 mb-4 campaign-item">
                             <div class="campaign-card-hover h-100">
                                 <div class="campaign-image">
-                                    <img src="<?php echo $campaign['image'] ?: 'assets/images/default-campaign.jpg'; ?>" 
+                                    <?php [$cover, $illustration] = tmthCampaignCover($campaign); ?>
+                                    <img src="<?= htmlspecialchars($cover, ENT_QUOTES, 'UTF-8') ?>" loading="lazy" decoding="async" 
                                          class="img-fluid" alt="<?php echo htmlspecialchars($campaign['title']); ?>">
+                                    <?php if ($illustration): ?>
+                                        <span class="campaign-cover-caption">Illustrative image</span>
+                                    <?php endif; ?>
                                     <div class="campaign-overlay">
                                         <span class="badge campaign-badge">
                                             <?php 
@@ -273,6 +284,25 @@ include 'includes/header.php';
 </section>
 
 <style>
+.campaign-category-cover {
+    width: min(100%, 23rem);
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: .75rem;
+}
+.campaign-cover-caption {
+    position: absolute;
+    right: .75rem;
+    bottom: .75rem;
+    z-index: 2;
+    padding: .2rem .45rem;
+    border-radius: .25rem;
+    color: #fff;
+    background: rgba(12, 24, 20, .88);
+    font-size: .72rem;
+    pointer-events: none;
+}
+
 /* Additional Styles for Campaigns Page */
 .page-header-section {
     position: relative;

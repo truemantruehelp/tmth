@@ -1,0 +1,40 @@
+<?php
+
+/**
+ * Use the campaign's own image when available, otherwise select an illustration
+ * for the cause. The Boolean tells the page when to label the image.
+ */
+function tmthCampaignCover(array $campaign): array
+{
+    $image = trim((string) ($campaign['image'] ?? ''));
+    if (preg_match('~\Ahttps?://~i', $image)) {
+        return [$image, false];
+    }
+
+    $path = parse_url($image, PHP_URL_PATH);
+    if (is_string($path) && $path !== '' && !str_contains($path, "\0")
+        && !preg_match('~(?:^|/)\.\.(?:/|$)~', $path)
+        && is_file(dirname(__DIR__) . '/' . ltrim($path, '/'))) {
+        return [$image, false];
+    }
+
+    $subjects = [
+        'livelihood.webp' => '/\bgoats?\b|livestock|poultry|ছাগল/iu',
+        'sewing.webp' => '/sewing|tailor|empower|employment|livelihood|সেলাই/iu',
+        'water.webp' => '/tube\s*(?:well|call)|\bwater\b|নলকূপ/iu',
+        'madrasa.webp' => '/blind|madra[sh]+a|ব্রেইল|মাদ্রাসা/iu',
+        'medical.webp' => '/medicine|medic\w*|health|treatment|ওষুধ|চিকিৎসা/iu',
+        'winter.webp' => '/winter|blanket|warm cloth|শীত/iu',
+        'food.webp' => '/\bfood\b|hunger|emergency|flood|খাদ্য/iu',
+        'education.webp' => '/educat\w*|schools?|books?|children|orphan|শিক্ষা/iu',
+    ];
+    foreach (['title', 'category_name', 'parent_category_name'] as $field) {
+        foreach ($subjects as $filename => $pattern) {
+            if (preg_match($pattern, (string) ($campaign[$field] ?? ''))) {
+                return ['assets/images/campaign-fallbacks/' . $filename, true];
+            }
+        }
+    }
+
+    return ['assets/images/our-story.jpg', true];
+}
