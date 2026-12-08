@@ -25,8 +25,9 @@ function tmthChatDonorReport(PDO $pdo, ?int $verifiedAccount = null): array
     }
     if ($account === null) {
         $_SESSION['tmth_donor_chat_prompt_until'] = time() + 600;
+        $_SESSION['tmth_donor_chat_step'] = isset($_SESSION['tmth_donor_code']) ? 'code' : 'id';
         return [
-            'text' => 'What email address did you use for your TMTH donor account? Type just your email here.',
+            'text' => 'Enter your donor user ID, for example 22. TMTH will send a code to the email registered on your account.',
             'links' => [['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat']],
         ];
     }
@@ -78,21 +79,23 @@ function tmthChatDonorReport(PDO $pdo, ?int $verifiedAccount = null): array
     return ['text' => implode("\n", $lines), 'links' => $links];
 }
 
-function tmthChatSendDonorCode(PDO $pdo, string $email): string
+function tmthChatSendDonorCode(PDO $pdo, string $identifier, bool $byId): string
 {
-    $message = 'If this email belongs to an eligible donor account, TMTH will send a code. Enter just the six-digit code here within 10 minutes.';
+    $message = 'If the account is eligible, TMTH will email a verification code to the registered address. Enter just the six-digit code here within 10 minutes.';
     if (($_SESSION['tmth_donor_code_next_request'] ?? 0) > time()) {
         return $message;
     }
     $_SESSION['tmth_donor_code_next_request'] = time() + 60;
     $_SESSION['tmth_donor_chat_prompt_until'] = time() + 600;
+    $_SESSION['tmth_donor_chat_step'] = 'code';
     unset($_SESSION['tmth_donor_code']);
 
+    $identifierColumn = $byId ? 'id' : 'email';
     $user = $pdo->prepare(
-        "SELECT id, email FROM users WHERE email = ? AND status = 'active' AND role = 'user'
+        "SELECT id, email FROM users WHERE $identifierColumn = ? AND status = 'active' AND role = 'user'
          AND COALESCE(is_guest, 0) = 0 LIMIT 1"
     );
-    $user->execute([$email]);
+    $user->execute([$identifier]);
     $account = $user->fetch(PDO::FETCH_ASSOC);
     if (!$account || !filter_var($account['email'], FILTER_VALIDATE_EMAIL)) {
         return $message;
@@ -129,7 +132,7 @@ function tmthChatSendDonorCode(PDO $pdo, string $email): string
 
 function tmthChatVerifyDonorCode(PDO $pdo, string $code): array
 {
-    $failure = ['text' => 'The code could not be verified. Check the six digits, or enter your registered email again to request a new code.', 'links' => []];
+    $failure = ['text' => 'The code could not be verified. Check the six digits. To request a fresh code, type Donor followed by your user ID, for example Donor 22.', 'links' => []];
     $challenge = $_SESSION['tmth_donor_code'] ?? null;
     if (!$challenge || $challenge['expires'] <= time()) {
         unset($_SESSION['tmth_donor_code']);
@@ -142,7 +145,7 @@ function tmthChatVerifyDonorCode(PDO $pdo, string $code): array
         return $failure;
     }
 
-    unset($_SESSION['tmth_donor_code'], $_SESSION['tmth_donor_chat_prompt_until']);
+    unset($_SESSION['tmth_donor_code'], $_SESSION['tmth_donor_chat_prompt_until'], $_SESSION['tmth_donor_chat_step']);
     $user = $pdo->prepare(
         "SELECT id FROM users WHERE id = ? AND email = ? AND status = 'active' AND role = 'user'
          AND COALESCE(is_guest, 0) = 0"
@@ -158,20 +161,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $donorPromptActive = ($_SESSION['tmth_donor_chat_prompt_until'] ?? 0) > time();
     $donorEmail = preg_replace('/\AVerify donor\s+/i', '', $question);
     $donorCode = preg_replace('/\AVerify\s+/i', '', $question);
+    $donorId = preg_replace('/\A(?:Verify\s+)?Donor\s+/i', '', $question);
+    $waitingForId = $donorPromptActive && ($_SESSION['tmth_donor_chat_step'] ?? '') === 'id';
+    $validDonorId = ($waitingForId || $donorId !== $question)
+        && preg_match('/\A[1-9][0-9]{0,9}\z/', $donorId);
+    $validDonorEmail = ($donorPromptActive || $donorEmail !== $question)
+        && filter_var($donorEmail, FILTER_VALIDATE_EMAIL);
     if (!hash_equals($token, (string) filter_input(INPUT_POST, 'token'))) {
         http_response_code(403);
         $answer['text'] = 'Refresh this page and try again.';
     } elseif (strlen($question) > 1200 || $question === '' || !preg_match('//u', $question)) {
         http_response_code(422);
         $answer['text'] = 'Enter a short question.';
-    } elseif (($donorPromptActive || $donorEmail !== $question) && filter_var($donorEmail, FILTER_VALIDATE_EMAIL)) {
+    } elseif ($validDonorId || $validDonorEmail) {
         try {
-            $answer['text'] = tmthChatSendDonorCode($pdo, $donorEmail);
+            $answer['text'] = tmthChatSendDonorCode($pdo, $validDonorId ? $donorId : $donorEmail, (bool) $validDonorId);
         } catch (PDOException $exception) {
             error_log('TMTH donor chat email verification unavailable');
             $answer['text'] = 'Email verification is temporarily unavailable. Please try again later.';
         }
-    } elseif (($donorPromptActive || isset($_SESSION['tmth_donor_code']) || $donorCode !== $question)
+    } elseif ((($donorPromptActive && !$waitingForId) || isset($_SESSION['tmth_donor_code']) || $donorCode !== $question)
         && preg_match('/\A[0-9]{6}\z/', $donorCode)) {
         try {
             $answer = tmthChatVerifyDonorCode($pdo, $donorCode);
