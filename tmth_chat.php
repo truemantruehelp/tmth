@@ -17,6 +17,63 @@ try {
     $canEnterAccounts = false;
 }
 
+function tmthChatDonorReport(PDO $pdo): array
+{
+    $account = empty($_SESSION['password_authenticated']) || isGuestUser() ? null : tmthDonorAccount($pdo);
+    if ($account === null) {
+        return [
+            'text' => 'Sign in to your TMTH donor account to see your account name, project spending and published recipients.',
+            'links' => [['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat']],
+        ];
+    }
+
+    $user = $pdo->prepare('SELECT name FROM users WHERE id = ?');
+    $user->execute([$account]);
+    $name = (string) $user->fetchColumn();
+    $lines = ['Your TMTH account: ' . $name . ' (#' . $account . ')'];
+    $links = [['label' => 'View all donations and project reports', 'url' => 'donation_history.php']];
+
+    $projects = $pdo->prepare(
+        "SELECT c.id, c.title, SUM(d.amount) AS donated
+         FROM tmth_ledger d JOIN campaigns c ON c.id = d.campaign_id
+         WHERE d.donor_id = ? AND d.kind = 'donation'
+           AND d.posted_at IS NOT NULL AND d.reversal_at IS NULL
+         GROUP BY c.id, c.title
+         ORDER BY MAX(d.posted_at) DESC, c.id DESC LIMIT 6"
+    );
+    $projects->execute([$account]);
+    $rows = $projects->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) {
+        $lines[] = 'No verified project donations are linked to this account yet.';
+        return ['text' => implode("\n", $lines), 'links' => $links];
+    }
+
+    $totals = $pdo->prepare(
+        "SELECT SUM(CASE WHEN kind IN ('donation', 'income') THEN amount ELSE 0 END) AS income,
+                SUM(CASE WHEN kind = 'expense' THEN amount ELSE 0 END) AS spent
+         FROM tmth_ledger WHERE campaign_id = ? AND posted_at IS NOT NULL AND reversal_at IS NULL"
+    );
+
+    foreach (array_slice($rows, 0, 5) as $project) {
+        $id = (int) $project['id'];
+        $totals->execute([$id]);
+        $total = $totals->fetch(PDO::FETCH_ASSOC);
+        $donated = (float) $project['donated'];
+        $income = (float) $total['income'];
+        $spent = (float) $total['spent'];
+        $share = $income > 0 ? min($donated, $spent * $donated / $income) : 0;
+        $lines[] = "\n" . $project['title'] . ' · Your donation: ৳' . number_format($donated, 2)
+            . ' · Project spent: ৳' . number_format($spent, 2)
+            . ' · Estimated share spent: ৳' . number_format($share, 2);
+        $links[] = ['label' => 'Spending and recipients for ' . $project['title'], 'url' => 'donor_project_report.php?campaign=' . $id];
+    }
+    if (count($rows) > 5) {
+        $lines[] = 'See your donation history for more projects.';
+    }
+    $lines[] = "\nProject funds are pooled, so your share of spending is an estimate. Open each project report to see published recipients and any phone numbers they agreed to share.";
+    return ['text' => implode("\n", $lines), 'links' => $links];
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $answer = ['text' => '', 'links' => []];
@@ -46,6 +103,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $answer['links'][] = $canEnterAccounts
             ? ['label' => 'Open Quick accounting entry', 'url' => 'tmth_chat.php?accounting=1#staff-accounting']
             : ['label' => 'Staff sign-in', 'url' => 'login.php?next=chat-accounting'];
+    } elseif (preg_match('/\bmy (?:donor (?:account|name|username)|account name|username|project spending)\b|\bwhere\b.{0,80}\b(?:my (?:money|donations?)|i donated)\b|\bmy (?:money|donations?)\b.{0,80}\b(?:spent|used|recipients?|receivers?|beneficiaries|projects?)\b|\b(?:projects?|spending|recipients?|receivers?|beneficiaries|spent)\b.{0,100}\b(?:my (?:money|donations?)|i (?:donated|contributed))\b|আমার.{0,60}(?:দাতার নাম|অ্যাকাউন্টের নাম|(?:অনুদান|দান).{0,35}(?:খরচ|ব্যয়|ব্যয়|প্রকল্প|প্রাপক))/iu', $question)) {
+        try {
+            $answer = tmthChatDonorReport($pdo);
+        } catch (PDOException $exception) {
+            error_log('TMTH chat donor project report lookup failed');
+            http_response_code(503);
+            $answer['text'] = 'Your project report is temporarily unavailable. Try opening your donation history.';
+            $answer['links'][] = ['label' => 'Open your donation history', 'url' => 'donation_history.php'];
+        }
     } elseif ($guideAnswer = tmthChatGuideAnswer($question)) {
         $answer = $guideAnswer;
     } else {
@@ -298,6 +364,7 @@ endif;
                 <button type="button" data-chat-question="How can I donate?">How can I donate?</button>
                 <button type="button" data-chat-question="Who receives donations?">Who receives donations?</button>
                 <button type="button" data-chat-question="Show my donation history">My donation history</button>
+                <button type="button" data-chat-question="Show my project spending and recipients">My project spending and recipients</button>
                 <?php endif; ?>
             </div>
             <div class="tmth-chat-prompts" role="group" aria-label="Doctor services">
