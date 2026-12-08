@@ -27,7 +27,9 @@ function tmthChatDonorReport(PDO $pdo, ?int $verifiedAccount = null): array
         $_SESSION['tmth_donor_chat_prompt_until'] = time() + 600;
         $_SESSION['tmth_donor_chat_step'] = isset($_SESSION['tmth_donor_code']) ? 'code' : 'id';
         return [
-            'text' => 'Enter your donor user ID, for example 22. TMTH will send a code to the email registered on your account.',
+            'text' => $_SESSION['tmth_donor_chat_step'] === 'code'
+                ? 'Enter the six-digit code from your email.'
+                : 'Enter your donor user ID, for example 22. TMTH will send a code to the email registered on your account.',
             'links' => [['label' => 'Sign in securely', 'url' => 'login.php?next=tmth-chat']],
         ];
     }
