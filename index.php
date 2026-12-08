@@ -59,7 +59,10 @@ include 'includes/header.php';
                     <a class="home-button home-button-outline" href="#at-a-glance">See our impact <span aria-hidden="true">↓</span></a>
                 </div>
             </div>
-            <img src="assets/images/slider/home-slider-1.jpg" alt="" fetchpriority="high" class="home-hero-photo">
+            <figure class="m-0">
+                <img src="assets/images/tmth-community-support.webp" width="900" height="600" alt="Hands packing a food bag beside school supplies" fetchpriority="high" decoding="async" class="home-hero-photo">
+                <figcaption class="small text-white-50 mt-2">Illustrative image</figcaption>
+            </figure>
         </div>
     </section>
 
