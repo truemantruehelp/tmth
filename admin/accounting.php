@@ -261,7 +261,7 @@ $accountants = $isAdminAccount
     ? $pdo->query('SELECT u.id, u.name FROM tmth_accountants a JOIN users u ON u.id = a.user_id ORDER BY u.name')->fetchAll(PDO::FETCH_ASSOC)
     : [];
 $unreconciled = $pdo->query(
-    "SELECT d.id, d.donor_id, d.amount, d.payment_method, d.transaction_id, d.created_at, d.status
+    "SELECT d.id, d.donor_id, d.amount, d.payment_method, d.transaction_id, d.created_at, d.status, d.campaign_id
      FROM donations d LEFT JOIN tmth_ledger l ON l.donation_id = d.id
      WHERE l.id IS NULL AND d.status IN ('pending', 'completed') ORDER BY d.id DESC LIMIT 25"
 )->fetchAll(PDO::FETCH_ASSOC);
@@ -378,9 +378,10 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
     </table></div>
 </details>
 
-<h2>New draft or website donation reconciliation</h2>
-<p>For a website donation, enter its record ID and the date payment was received. The source record supplies the amount, method, and project. Use the receipt reference when the source has no transaction ID. When a donor has duplicate accounts, use the same verified donor account ID for each receipt.</p>
-<form method="post" class="filters">
+<h2 id="donation-reconciliation">New draft or website donation reconciliation</h2>
+<p>Click a donation ID in the list below to fill this form. Confirm the payment date, enter a category and add a receipt reference if it is missing. You can also enter the website donation ID manually.</p>
+<form method="post" class="filters" id="accounting-draft-form">
+    <p id="accounting-donation-selection" role="status" hidden></p>
     <input type="hidden" name="token" value="<?= $token ?>">
     <input type="hidden" name="nonce" value="<?= $nonce ?>">
     <input type="hidden" name="action" value="draft">
@@ -409,7 +410,16 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
         <thead><tr><th>ID</th><th>Donor account</th><th>Amount (BDT)</th><th>Receipt</th><th>Method</th><th>Recorded</th><th>Website status</th></tr></thead>
         <tbody>
         <?php foreach ($unreconciled as $donation): ?>
-            <tr><td><?= (int) $donation['id'] ?></td><td><?= ledgerEscape($donation['donor_id']) ?></td>
+            <tr><td>
+                <button type="button" class="reconcile-donation"
+                    aria-label="Fill form for website donation <?= (int) $donation['id'] ?>"
+                    data-id="<?= (int) $donation['id'] ?>"
+                    data-donor="<?= ledgerEscape($donation['donor_id']) ?>"
+                    data-amount="<?= ledgerEscape($donation['amount']) ?>"
+                    data-method="<?= ledgerEscape($donation['payment_method']) ?>"
+                    data-project="<?= ledgerEscape($donation['campaign_id']) ?>"
+                    data-receipt="<?= ledgerEscape($donation['transaction_id']) ?>"><?= (int) $donation['id'] ?></button>
+            </td><td><?= ledgerEscape($donation['donor_id']) ?></td>
                 <td><?= ledgerMoney($donation['amount']) ?></td><td><?= ledgerEscape($donation['transaction_id']) ?></td>
                 <td><?= ledgerEscape($donation['payment_method']) ?></td><td><?= ledgerEscape($donation['created_at']) ?></td>
                 <td><?= ledgerEscape($donation['status']) ?></td></tr>
@@ -511,5 +521,34 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
 <?php endif; ?>
 <?php endif; ?>
 </main>
+<script>
+const draftForm = document.getElementById('accounting-draft-form');
+if (draftForm) {
+    const fields = draftForm.elements;
+    const selection = document.getElementById('accounting-donation-selection');
+    document.querySelectorAll('.reconcile-donation').forEach((button) => {
+        button.addEventListener('click', () => {
+            const donation = button.dataset;
+            if (fields.donation_id.value !== donation.id) {
+                fields.category.value = '';
+                fields.notes.value = '';
+                fields.reference.value = donation.receipt;
+            }
+            fields.kind.value = 'donation';
+            fields.donation_id.value = donation.id;
+            fields.donor_id.value = '';
+            fields.amount.value = donation.amount;
+            fields.method.value = donation.method;
+            fields.campaign_id.value = donation.project;
+
+            const donor = donation.donor ? ' for donor account #' + donation.donor : '';
+            selection.textContent = 'Website donation #' + donation.id + ' selected' + donor + '. Confirm the payment date before saving.';
+            selection.hidden = false;
+            document.getElementById('donation-reconciliation').scrollIntoView({ block: 'start' });
+            fields.category.focus({ preventScroll: true });
+        });
+    });
+}
+</script>
 </body>
 </html>
