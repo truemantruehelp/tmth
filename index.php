@@ -1,6 +1,7 @@
 <?php
 require_once 'includes/config.php';
 require_once 'includes/accounting.php';
+require_once __DIR__ . '/includes/campaign_cover.php';
 
 $page_title = 'Home';
 try {
@@ -25,8 +26,9 @@ try {
          WHERE c.status = 'active' ORDER BY c.featured DESC, c.created_at DESC LIMIT 6"
     )->fetchAll(PDO::FETCH_ASSOC);
     $stories = $pdo->query(
-        "SELECT id, title, short_description, image FROM campaigns
-         WHERE status = 'completed' ORDER BY updated_at DESC LIMIT 3"
+        "SELECT c.id, c.title, c.short_description, c.image, cat.name AS category_name
+         FROM campaigns c LEFT JOIN categories cat ON cat.id = c.category_id
+         WHERE c.status = 'completed' ORDER BY c.updated_at DESC LIMIT 3"
     )->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $exception) {
     $campaigns = $campaigns ?? [];
@@ -162,9 +164,9 @@ include 'includes/header.php';
                     $percent = $goal > 0 ? max(0, min(100, (int) round(100 * $raised / $goal))) : 0;
                     ?>
                     <article class="home-card">
-                        <?php if (!empty($campaign['image'])): ?>
-                            <img src="<?= programEscape($campaign['image']) ?>" alt="" loading="lazy">
-                        <?php endif; ?>
+                        <?php [$cover, $illustration] = tmthCampaignCover($campaign); ?>
+                        <img src="<?= programEscape($cover) ?>" alt="" loading="lazy" decoding="async">
+                        <?php if ($illustration): ?><p class="small px-3 pt-2 mb-0">Illustrative image</p><?php endif; ?>
                         <div class="home-card-body">
                             <?php if (!empty($campaign['category_name'])): ?><p class="home-kicker"><?= programEscape($campaign['category_name']) ?></p><?php endif; ?>
                             <h3><a href="campaign.php?id=<?= (int) $campaign['id'] ?>"><?= programEscape($campaign['title']) ?></a></h3>
@@ -223,7 +225,9 @@ include 'includes/header.php';
                 <div class="home-card-grid">
                     <?php foreach ($stories as $story): ?>
                         <article class="home-card">
-                            <?php if (!empty($story['image'])): ?><img src="<?= programEscape($story['image']) ?>" alt="" loading="lazy"><?php endif; ?>
+                            <?php [$cover, $illustration] = tmthCampaignCover($story); ?>
+                            <img src="<?= programEscape($cover) ?>" alt="" loading="lazy" decoding="async">
+                            <?php if ($illustration): ?><p class="small px-3 pt-2 mb-0">Illustrative image</p><?php endif; ?>
                             <div class="home-card-body">
                                 <h3><a href="campaign.php?id=<?= (int) $story['id'] ?>"><?= programEscape($story['title']) ?></a></h3>
                                 <?php if (!empty($story['short_description'])): ?><p><?= programEscape($story['short_description']) ?></p><?php endif; ?>
