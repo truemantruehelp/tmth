@@ -37,6 +37,15 @@ function tmthStoryCanEdit(array $story, array $permissions): bool
         ((int) $story['created_by'] === (int) $_SESSION['user_id'] && in_array($story['status'], ['draft', 'submitted', 'rejected'], true));
 }
 
+function tmthStoryRequireApprovedApplication(PDO $pdo, int $applicationId): void
+{
+    $query = $pdo->prepare("SELECT id FROM applications WHERE id = ? AND status = 'approved'");
+    $query->execute([$applicationId]);
+    if (!$query->fetchColumn()) {
+        throw new InvalidArgumentException('Link this story to an approved application and save changes first.');
+    }
+}
+
 function tmthStoryPublishIssue(PDO $pdo, int $id): ?string
 {
     $query = $pdo->prepare('SELECT consent_recorded, consent_summary_public, consent_photos_public, consent_video_public
@@ -105,7 +114,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 !preg_match('/\A[^\x00]{0,3000}\z/us', $summary)) {
                 throw new InvalidArgumentException('Enter a display name under 100 characters and a summary under 3,000 characters.');
             }
-            if ($applicationId) {
+            if (($current['status'] ?? '') === 'approved') {
+                tmthStoryRequireApprovedApplication($pdo, (int) $applicationId);
+            } elseif ($applicationId) {
                 $check = $pdo->prepare('SELECT id FROM applications WHERE id = ?');
                 $check->execute([$applicationId]);
                 if (!$check->fetchColumn()) {
@@ -303,6 +314,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new InvalidArgumentException('Only an administrator can review or publish stories.');
         }
         if ($action === 'approve') {
+            tmthStoryRequireApprovedApplication($pdo, (int) $current['application_id']);
             if ($current['status'] !== 'submitted' || !tmthStoryPublishable($pdo, $postStoryId)) {
                 throw new InvalidArgumentException('The story is not ready for approval. Check consent and media.');
             }
@@ -319,6 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $update->execute([$note, $postStoryId]);
             $_SESSION['tmth_applicant_story_message'] = 'Story returned to staff for changes.';
         } elseif ($action === 'publish') {
+            tmthStoryRequireApprovedApplication($pdo, (int) $current['application_id']);
             if ($current['status'] !== 'approved' || !tmthStoryPublishable($pdo, $postStoryId) ||
                 filter_input(INPUT_POST, 'privacy_reviewed') !== 'confirmed') {
                 throw new InvalidArgumentException('Approve the story, confirm privacy review, and verify all media consent before publishing.');

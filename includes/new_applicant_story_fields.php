@@ -8,7 +8,7 @@ if ($currentApplication < 1 && empty($story)) {
     $currentApplication = $requestedApplicationId ? (int) $requestedApplicationId : 0;
 }
 ?>
-<label>Existing assistance application ID (optional; enter only an ID you are authorized to use)<small lang="bn">বিদ্যমান সহায়তা আবেদনের আইডি (ঐচ্ছিক)</small>
+<label>Assistance application ID (required before story approval)<small lang="bn">গল্প অনুমোদনের আগে অনুমোদিত আবেদনের আইডি দিন</small>
     <input name="application_id" type="number" min="1" step="1" value="<?= $currentApplication ?: '' ?>">
 </label>
 <label>Public display name (use “TMTH applicant” for an anonymous story)<small lang="bn">প্রকাশের নাম (পরিচয় গোপন রাখতে “TMTH applicant” লিখুন)</small>
