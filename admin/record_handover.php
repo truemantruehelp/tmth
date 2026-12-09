@@ -181,8 +181,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ];
                 }
             }
-            if (!$uploads || count($uploads) > 6) {
-                throw new InvalidArgumentException('Take or browse for one to six handover photos.');
+            if (!$uploads || count($uploads) > 3) {
+                throw new InvalidArgumentException('Take or browse for one to three handover photos.');
             }
             foreach ($uploads as $upload) {
                 $storedPhotos[] = tmthApplicantStorePhoto($upload)['storage_name'];
@@ -289,14 +289,22 @@ include __DIR__ . '/header.php';
             <label class="col-12">Items and quantities
                 <textarea class="form-control" name="items" maxlength="500" required><?= handoverText((string) ($input['items'] ?? '')) ?></textarea>
             </label>
-            <label class="col-md-6">Take Photo
-                <input class="form-control" type="file" name="camera[]" accept="image/*" capture="environment">
-            </label>
+            <fieldset class="col-md-6">
+                <legend class="h6">Take Photo</legend>
+                <?php for ($slot = 1; $slot <= 3; $slot++): ?>
+                    <label class="d-block mb-2">
+                        <?= $slot === 1 ? 'Take first photo' : 'Take photo ' . $slot . ' (optional)' ?>
+                        <input class="form-control" type="file" name="camera[]" accept="image/*" capture="environment"
+                               aria-describedby="handover-photo-help">
+                    </label>
+                <?php endfor; ?>
+            </fieldset>
             <label class="col-md-6">Browse Photos
-                <input class="form-control" type="file" name="browse[]" accept="image/jpeg,image/png,image/webp" multiple>
+                <input class="form-control" type="file" name="browse[]" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="handover-photo-help">
             </label>
         </div>
-        <p class="small text-muted mt-2">Add one to six JPEG, PNG, or WebP photos, up to 10 MB each.</p>
+        <p class="small text-muted mt-2" id="handover-photo-help">Add one to three photos total from the camera, gallery, or both. JPEG, PNG, and WebP files can be up to 10 MB each.</p>
+        <p class="small mb-2" id="handover-photo-count" role="status"></p>
         <div id="handover-preview" class="d-flex flex-wrap gap-2" aria-live="polite"></div>
         <button type="button" class="btn btn-outline-secondary btn-sm align-self-start mt-2" id="clear-handover-photos" hidden>Clear selected photos</button>
         <fieldset class="mt-3">
@@ -388,12 +396,20 @@ include __DIR__ . '/header.php';
     const preview = document.getElementById('handover-preview');
     if (!preview) return;
     const clear = document.getElementById('clear-handover-photos');
+    const count = document.getElementById('handover-photo-count');
+    const browse = document.querySelector('input[name="browse[]"]');
     let urls = [];
     function updatePreview() {
         urls.forEach(url => URL.revokeObjectURL(url));
         urls = [];
         preview.replaceChildren();
-        for (const file of inputs.flatMap(field => [...field.files]).slice(0, 6)) {
+        const files = inputs.flatMap(field => [...field.files]);
+        const tooMany = files.length > 3;
+        const message = 'Choose up to three photos total. Clear the selection or select fewer photos.';
+        browse.setCustomValidity(tooMany ? message : '');
+        count.textContent = tooMany ? message : files.length + ' of 3 photos selected';
+        count.classList.toggle('text-danger', tooMany);
+        for (const file of files.slice(0, 3)) {
             const image = document.createElement('img');
             const url = URL.createObjectURL(file);
             urls.push(url);
