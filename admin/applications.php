@@ -1,8 +1,17 @@
 <?php
 // admin/applications.php
 require_once '../includes/config.php';
+require_once __DIR__ . '/../includes/application_cases.php';
+header('Cache-Control: private, no-store');
 if (!isLoggedIn() || !isAdmin())
     redirect('../login.php');
+
+$_SESSION['tmth_admin_app_csrf'] ??= bin2hex(random_bytes(32));
+$caseCsrf = $_SESSION['tmth_admin_app_csrf'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($caseCsrf, (string) ($_POST['case_csrf'] ?? ''))) {
+    http_response_code(403);
+    exit('Refresh the applications page and try again.');
+}
 
 $page_title = "Manage Applications";
 include 'header.php';
@@ -14,18 +23,27 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $new_status = (string) ($_POST['status'] ?? '');
         $publicStatus = (string) ($_POST['public_tracking_status'] ?? '');
         $notes = trim($_POST['notes'] ?? '');
-        $allowedAppStatuses = ['pending', 'approved', 'rejected'];
-        $allowedPublicStatuses = [
-            'received', 'under_review', 'contacting_applicant', 'approved',
-            'awaiting_support', 'assistance_in_progress', 'completed', 'not_approved'
-        ];
-
-        if (!$app_id || !in_array($new_status, $allowedAppStatuses, true) ||
-            !in_array($publicStatus, $allowedPublicStatuses, true)) {
+        if (!$app_id || !in_array($publicStatus, tmthCaseStatuses()[$new_status] ?? [], true)) {
             $error = 'Choose a valid application and public tracking status.';
         } else {
             try {
                 $pdo->beginTransaction();
+                $lock = $pdo->prepare('SELECT id FROM applications WHERE id = ? FOR UPDATE');
+                $lock->execute([$app_id]);
+                if (!$lock->fetchColumn()) {
+                    throw new DomainException('Application not found.');
+                }
+                $handover = $pdo->prepare('SELECT 1 FROM tmth_application_handovers WHERE application_id = ? LIMIT 1');
+                $handover->execute([$app_id]);
+                $hasHandover = (bool) $handover->fetchColumn();
+                if (($publicStatus === 'completed' && !$hasHandover) || ($hasHandover && $new_status !== 'approved')) {
+                    throw new DomainException('Completion requires a saved handover. Applications with handovers must stay approved.');
+                }
+                $duplicate = $pdo->prepare("SELECT 1 FROM tmth_application_repeat_reviews WHERE application_id = ? AND decision = 'duplicate' LIMIT 1");
+                $duplicate->execute([$app_id]);
+                if ($duplicate->fetchColumn() && $new_status !== 'rejected') {
+                    throw new DomainException('Update the duplicate decision in Case history before reopening this application.');
+                }
                 $stmt = $pdo->prepare("UPDATE applications SET status = ?, notes = ?, updated_at = NOW() WHERE id = ?");
                 $stmt->execute([$new_status, $notes, $app_id]);
                 $tracking = $pdo->prepare(
@@ -34,13 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                      WHERE application_id = ?'
                 );
                 $tracking->execute([$publicStatus, $app_id]);
+                tmthCaseEvent($pdo, $app_id, 'status_changed', (int) $_SESSION['user_id'], $publicStatus);
                 $pdo->commit();
                 $success = 'Application and public tracking status updated.';
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                $error = 'Failed to update application status.';
+                $error = $e instanceof DomainException ? $e->getMessage() : 'Failed to update application status.';
                 error_log('Application status update failed: ' . get_class($e));
             }
         }
@@ -51,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         try {
             $pdo->beginTransaction();
-            $stmt = $pdo->prepare("SELECT id_card, photo, proof FROM applications WHERE id = ? FOR UPDATE");
+            $stmt = $pdo->prepare("SELECT id_card, photo, proof, status FROM applications WHERE id = ? FOR UPDATE");
             $stmt->execute([$app_id]);
             $app = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -61,16 +80,26 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 throw new DomainException('This application has handover records and cannot be deleted.');
             }
 
+            $linked = $pdo->prepare(
+                'SELECT 1 FROM tmth_application_repeat_reviews WHERE application_id = ? OR related_application_id = ?
+                 UNION ALL SELECT 1 FROM tmth_applicant_stories WHERE application_id = ?
+                 UNION ALL SELECT 1 FROM tmth_application_feedback WHERE application_id = ? LIMIT 1'
+            );
+            $linked->execute([$app_id, $app_id, $app_id, $app_id]);
+            if (!$app || $app['status'] === 'approved' || $linked->fetchColumn()) {
+                throw new DomainException('Keep approved or linked applications in the case history.');
+            }
+            tmthCaseEvent($pdo, (int) $app_id, 'application_deleted', (int) $_SESSION['user_id']);
             $stmt = $pdo->prepare("DELETE FROM applications WHERE id = ?");
             $stmt->execute([$app_id]);
             $pdo->commit();
 
             if ($app) {
-                $upload_dir = '../assets/images/application/';
                 $files = [$app['id_card'], $app['photo'], $app['proof']];
                 foreach ($files as $file) {
-                    if ($file && file_exists($upload_dir . $file)) {
-                        unlink($upload_dir . $file);
+                    $path = $file ? tmthCaseDocumentPath($file) : null;
+                    if ($path !== null) {
+                        unlink($path);
                     }
                 }
             }
@@ -89,23 +118,30 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $app_id = $_POST['app_id'];
         $name = trim($_POST['name']);
         $age = !empty($_POST['age']) ? $_POST['age'] : null;
-        $mobile = trim($_POST['mobile']);
+        $mobile = tmthCasePhone(trim($_POST['mobile']));
         $address = trim($_POST['address']);
         $ref_name = trim($_POST['ref_name']);
         $fund_purpose = $_POST['fund_purpose'];
-        $status = $_POST['status'];
         $story = trim($_POST['story']);
         $urgent = isset($_POST['urgent']) ? 1 : 0;
 
-        if (empty($name) || empty($mobile)) {
-            $error = "Name and Mobile are required.";
+        if ($name === '' || !preg_match('/\A[0-9]{10,11}\z/', $mobile)) {
+            $error = "Enter a name and valid mobile number.";
         } else {
             try {
-                $stmt = $pdo->prepare("UPDATE applications SET name = ?, age = ?, mobile = ?, address = ?, ref_name = ?, fund_purpose = ?, status = ?, story = ?, urgent = ?, updated_at = NOW() WHERE id = ?");
-                $stmt->execute([$name, $age, $mobile, $address, $ref_name, $fund_purpose, $status, $story, $urgent, $app_id]);
+                $pdo->beginTransaction();
+                $stmt = $pdo->prepare("UPDATE applications SET name = ?, age = ?, mobile = ?, address = ?, ref_name = ?, fund_purpose = ?, story = ?, urgent = ?, updated_at = NOW() WHERE id = ?");
+                $stmt->execute([$name, $age, $mobile, $address, $ref_name, $fund_purpose, $story, $urgent, $app_id]);
+                if ($stmt->rowCount() > 0) {
+                    tmthCaseEvent($pdo, (int) $app_id, 'details_edited', (int) $_SESSION['user_id']);
+                }
+                $pdo->commit();
                 $success = "Application updated successfully!";
             } catch (PDOException $e) {
-                $error = "Failed to update application: " . $e->getMessage();
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                $error = 'Failed to update application details.';
             }
         }
     }
@@ -129,10 +165,11 @@ if ($urgent_filter === '1') {
 }
 
 if ($search) {
-    $where_conditions[] = "(a.name LIKE ? OR a.mobile LIKE ? OR a.address LIKE ?)";
+    $where_conditions[] = "(a.name LIKE ? OR a.mobile LIKE ? OR a.address LIKE ? OR a.id = ?)";
     $params[] = "%$search%";
     $params[] = "%$search%";
     $params[] = "%$search%";
+    $params[] = ctype_digit(ltrim($search, '#')) ? (int) ltrim($search, '#') : 0;
 }
 
 $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) : "";
@@ -140,6 +177,8 @@ $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) 
 try {
     $stmt = $pdo->prepare("
         SELECT a.*, t.public_status AS public_tracking_status,
+               (SELECT COUNT(*) FROM tmth_application_feedback f WHERE f.application_id = a.id AND f.status <> 'resolved') AS open_followups,
+               (SELECT COUNT(*) FROM applications r WHERE r.mobile = a.mobile AND r.id <> a.id AND a.mobile <> '') AS phone_matches,
                applicant_story.id AS applicant_story_id,
                applicant_story.status AS applicant_story_status,
                CASE
@@ -360,7 +399,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                 <td>
                                     <div class="d-flex align-items-center">
                                         <?php if ($app['photo']): ?>
-                                            <img src="../assets/images/application/<?php echo htmlspecialchars($app['photo']); ?>"
+                                            <img src="application_document.php?id=<?= (int) $app['id'] ?>&amp;type=photo"
                                                 class="rounded-circle me-3" width="40" height="40" style="object-fit: cover;">
                                         <?php else: ?>
                                             <img src="https://ui-avatars.com/api/?name=<?php echo urlencode($app['name'] ?? 'A'); ?>&background=4361ee&color=fff"
@@ -460,6 +499,10 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                             </button>
                                         <?php endif; ?>
 
+                                        <a class="btn btn-outline-secondary" href="application_case.php?id=<?= (int) $app['id'] ?>">Case history<?= !empty($app['open_followups']) ? ' · ' . (int) $app['open_followups'] . ' follow-up(s)' : '' ?></a>
+                                        <?php if (!empty($app['phone_matches'])): ?>
+                                            <span class="badge bg-warning text-dark">Possible repeat</span>
+                                        <?php endif; ?>
                                         <?php if (($app['status'] ?? '') === 'approved'): ?>
                                             <a class="btn btn-outline-primary" href="record_handover.php?application=<?= (int) $app['id'] ?>">Handovers</a>
                                             <?php if (!empty($app['applicant_story_id'])): ?>
@@ -520,6 +563,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                 <button type="button" class="btn-close btn-close-dark" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST">
+                <input type="hidden" name="case_csrf" value="<?= htmlspecialchars($caseCsrf, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="modal-body">
                     <p>Update status for: <strong id="appNameLabel"></strong></p>
                     <input type="hidden" name="app_id" id="appId">
@@ -569,6 +613,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                 <button type="button" class="btn-close btn-close-dark" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST">
+                <input type="hidden" name="case_csrf" value="<?= htmlspecialchars($caseCsrf, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="modal-body">
                     <input type="hidden" name="edit_app" value="1">
                     <input type="hidden" name="app_id" id="edit_app_id">
@@ -611,14 +656,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                 <option value="other">Other Help Needed</option>
                             </select>
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label">Status</label>
-                            <select class="form-select" name="status" id="edit_status">
-                                <option value="pending">Pending</option>
-                                <option value="approved">Approved</option>
-                                <option value="rejected">Rejected</option>
-                            </select>
-                        </div>
+
                     </div>
 
                     <div class="mb-3">
@@ -633,7 +671,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
 
                     <div class="alert alert-info">
                         <i class="fas fa-info-circle me-2"></i>
-                        Documents cannot be edited here. To change documents, please delete and reapply.
+                        Use the application status action to update the decision and applicant-facing progress.
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -654,6 +692,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST" id="deleteAppForm">
+                <input type="hidden" name="case_csrf" value="<?= htmlspecialchars($caseCsrf, ENT_QUOTES, 'UTF-8') ?>">
                 <div class="modal-body">
                     <p>Are you sure you want to delete this application?</p>
                     <div class="alert alert-warning">
@@ -694,22 +733,25 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
 
                 const purposeText = purposes[app.fund_purpose] || app.fund_purpose || 'Not specified';
 
-                // Build HTML (same as before)
+                const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                })[char]);
+                // Application details
                 modalBody.innerHTML = `
                 <div class="row">
                     <div class="col-md-6">
                         <div class="card border-0 bg-light mb-3">
                             <div class="card-body">
                                 <h6 class="card-title"><i class="fas fa-user me-2"></i>Applicant Information</h6>
-                                <p><strong>Name:</strong> ${app.name || 'Not provided'}</p>
-                                <p><strong>Age:</strong> ${app.age || 'Not provided'}</p>
-                                <p><strong>Mobile:</strong> <a href="tel:${app.mobile}">${app.mobile}</a></p>
-                                <p><strong>Address:</strong> ${app.address || 'Not provided'}</p>
-                                ${app.ref_name ? `<p><strong>Reference Person:</strong> ${app.ref_name}</p>` : ''}
+                                <p><strong>Name:</strong> ${safe(app.name || 'Not provided')}</p>
+                                <p><strong>Age:</strong> ${safe(app.age || 'Not provided')}</p>
+                                <p><strong>Mobile:</strong> <a href="tel:${safe(app.mobile)}">${safe(app.mobile)}</a></p>
+                                <p><strong>Address:</strong> ${safe(app.address || 'Not provided')}</p>
+                                ${app.ref_name ? `<p><strong>Reference Person:</strong> ${safe(app.ref_name)}</p>` : ''}
                                 <p><strong>Applied:</strong> ${new Date(app.application_date).toLocaleString()}</p>
                                 <p><strong>Status:</strong> 
                                     <span class="badge bg-${app.status === 'pending' ? 'warning' : app.status === 'approved' ? 'success' : 'danger'}">
-                                        ${app.status}
+                                        ${safe(app.status)}
                                     </span>
                                     ${app.urgent ? '<span class="badge bg-danger ms-1">Urgent</span>' : ''}
                                 </p>
@@ -720,15 +762,15 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                         <div class="card border-0 bg-light mb-3">
                             <div class="card-body">
                                 <h6 class="card-title"><i class="fas fa-info-circle me-2"></i>Application Details</h6>
-                                <p><strong>Purpose:</strong> ${purposeText}</p>
+                                <p><strong>Purpose:</strong> ${safe(purposeText)}</p>
                                 <p><strong>Situation:</strong></p>
                                 <div class="alert alert-light border">
-                                    <p class="mb-0">${app.story || 'No description provided'}</p>
+                                    <p class="mb-0">${safe(app.story || 'No description provided')}</p>
                                 </div>
                                 ${app.notes ? `
                                 <p><strong>Admin Notes:</strong></p>
                                 <div class="alert alert-info border">
-                                    <p class="mb-0">${app.notes}</p>
+                                    <p class="mb-0">${safe(app.notes)}</p>
                                 </div>
                                 ` : ''}
                             </div>
@@ -749,7 +791,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                             <div class="card-body text-center">
                                                 <i class="fas fa-id-card fa-2x text-primary mb-2"></i>
                                                 <h6>ID Card</h6>
-                                                <a href="../assets/images/application/${app.id_card}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                                <a href="application_document.php?id=${Number(app.id)}&amp;type=id_card" target="_blank" class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-download me-1"></i>Download
                                                 </a>
                                             </div>
@@ -763,7 +805,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                             <div class="card-body text-center">
                                                 <i class="fas fa-camera fa-2x text-primary mb-2"></i>
                                                 <h6>Photo</h6>
-                                                <a href="../assets/images/application/${app.photo}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                                <a href="application_document.php?id=${Number(app.id)}&amp;type=photo" target="_blank" class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-download me-1"></i>Download
                                                 </a>
                                             </div>
@@ -777,7 +819,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                             <div class="card-body text-center">
                                                 <i class="fas fa-file-medical fa-2x text-primary mb-2"></i>
                                                 <h6>Proof</h6>
-                                                <a href="../assets/images/application/${app.proof}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                                <a href="application_document.php?id=${Number(app.id)}&amp;type=proof" target="_blank" class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-download me-1"></i>Download
                                                 </a>
                                             </div>
@@ -816,7 +858,13 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
 
                 document.getElementById('appId').value = appId;
                 document.getElementById('statusInput').value = status;
-                document.getElementById('publicTrackingStatus').value = requestedPublicStatus || defaultPublicStatus;
+                const publicStatus = document.getElementById('publicTrackingStatus');
+                const allowedStatuses = <?= json_encode(tmthCaseStatuses()) ?>[status] || [];
+                for (const option of publicStatus.options) {
+                    option.disabled = !allowedStatuses.includes(option.value);
+                    option.hidden = option.disabled;
+                }
+                publicStatus.value = allowedStatuses.includes(requestedPublicStatus) ? requestedPublicStatus : defaultPublicStatus;
                 document.getElementById('appNameLabel').textContent = appName;
 
                 const statusText = status.charAt(0).toUpperCase() + status.slice(1);
@@ -850,7 +898,6 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                 document.getElementById('edit_ref_name').value = app.ref_name || '';
                 document.getElementById('edit_address').value = app.address || '';
                 document.getElementById('edit_fund_purpose').value = app.fund_purpose || 'medical';
-                document.getElementById('edit_status').value = app.status || 'pending';
                 document.getElementById('edit_story').value = app.story || '';
                 document.getElementById('edit_urgent').checked = app.urgent == 1;
             });

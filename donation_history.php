@@ -23,7 +23,7 @@ $size = 25;
 $error = false;
 $records = [];
 $trackingCode = null;
-$handoverLinks = [];
+$handoverSummary = [];
 $summary = ['completed_count' => 0, 'completed_amount' => 0, 'pending_count' => 0, 'pending_amount' => 0, 'all_count' => 0];
 
 if (!$accessDenied) {
@@ -41,7 +41,7 @@ try {
     $summary = array_merge($summary, $query->fetch(PDO::FETCH_ASSOC) ?: []);
     $records = tmthDonorRecords($pdo, $account, $size + 1, ($page - 1) * $size);
     try {
-        $handoverLinks = tmthHandoverDonorLinks($pdo, $account, array_column($records, 'id'));
+        $handoverSummary = tmthHandoverDonorSummary($pdo, $account, array_column($records, 'id'));
     } catch (PDOException $exception) {
         error_log('TMTH handover links unavailable');
     }
@@ -130,7 +130,11 @@ include 'includes/header.php';
                             <td><?php if (!empty($record['campaign_id']) && !empty($record['has_project_report'])): ?>
                                 <a class="btn btn-sm btn-outline-primary" href="donor_project_report.php?campaign=<?= (int) $record['campaign_id'] ?>">View spending report</a>
                             <?php else: ?><span class="small text-muted">Available after accounting verification</span><?php endif; ?>
-                            <?php if (isset($handoverLinks[$record['id']])): ?>
+                            <?php $allocation = $handoverSummary[$record['id']] ?? null; ?>
+                            <?php if ($allocation): ?>
+                                <div class="small">Allocated to recorded handovers ৳<?= number_format((float) $allocation['allocated_amount'], 2) ?></div>
+                            <?php endif; ?>
+                            <?php if (!empty($allocation['has_shared_handover'])): ?>
                                 <a class="btn btn-sm btn-outline-success" href="donation_handover.php?donation=<?= (int) $record['id'] ?>">View handovers</a>
                             <?php endif; ?></td>
                         </tr>

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/application_handovers.php';
+require_once __DIR__ . '/../includes/application_cases.php';
 
 if (!tmthApplicantPermissions($pdo)['admin']) {
     redirect('../login.php');
@@ -38,7 +39,7 @@ function handoverField(array $data, string $key, int $limit): string
     return $value;
 }
 
-function tmthReadHandoverAllocations(PDO $pdo, array $input): array
+function tmthReadHandoverAllocations(PDO $pdo, array $input, ?int $campaignId): array
 {
     $allocations = [];
     $ids = $input['donation_id'] ?? [];
@@ -61,16 +62,19 @@ function tmthReadHandoverAllocations(PDO $pdo, array $input): array
     }
     ksort($allocations, SORT_NUMERIC);
 
-    $donation = $pdo->prepare("SELECT amount FROM donations WHERE id = ? AND status = 'completed' FOR UPDATE");
+    $donation = $pdo->prepare("SELECT amount, campaign_id FROM donations WHERE id = ? AND status = 'completed' FOR UPDATE");
     $used = $pdo->prepare('SELECT amount FROM tmth_handover_allocations WHERE donation_id = ? FOR UPDATE');
     foreach ($allocations as $id => $cents) {
         $donation->execute([$id]);
-        $confirmed = $donation->fetchColumn();
+        $confirmed = $donation->fetch(PDO::FETCH_ASSOC);
         if ($confirmed === false) {
             throw new InvalidArgumentException("Donation #$id must be confirmed before it can fund a handover.");
         }
+        if ($confirmed['campaign_id'] !== null && (int) $confirmed['campaign_id'] !== $campaignId) {
+            throw new InvalidArgumentException("Donation #$id is restricted to its campaign. Select that campaign for the handover.");
+        }
         $used->execute([$id]);
-        $remaining = tmthHandoverCents((string) $confirmed);
+        $remaining = tmthHandoverCents((string) $confirmed['amount']);
         foreach ($used->fetchAll(PDO::FETCH_COLUMN) as $previous) {
             $remaining -= tmthHandoverCents((string) $previous);
         }
@@ -80,6 +84,18 @@ function tmthReadHandoverAllocations(PDO $pdo, array $input): array
     }
 
     return $allocations;
+}
+
+function tmthHandoverSetCampaign(PDO $pdo, int $handoverId, int $campaignId, int $actor): void
+{
+    $query = $pdo->prepare(
+        'INSERT INTO tmth_handover_projects (handover_id, campaign_id, linked_by)
+         SELECT ?, id, ? FROM campaigns WHERE id = ?'
+    );
+    $query->execute([$handoverId, $actor, $campaignId]);
+    if ($query->rowCount() !== 1) {
+        throw new InvalidArgumentException('Choose an existing campaign.');
+    }
 }
 
 function tmthSaveHandoverAllocations(PDO $pdo, int $handoverId, array $allocations): void
@@ -124,15 +140,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  WHERE id = ? AND application_id = ?"
             );
             $update->execute([$name, $summary, (int) $sharePhotos, (int) $_SESSION['user_id'], $handoverId, $applicationId]);
-        } elseif ($action === 'allocate') {
+            if ($update->rowCount() > 0) {
+                tmthCaseEvent($pdo, $applicationId, $share ? 'handover_shared' : 'handover_unshared',
+                    (int) $_SESSION['user_id'], null, $handoverId);
+            }
+        } elseif ($action === 'allocate' || $action === 'set_campaign') {
             $handoverId = (int) ($input['handover_id'] ?? 0);
-            $check = $pdo->prepare('SELECT id FROM tmth_application_handovers WHERE id = ? AND application_id = ? AND shared_at IS NULL');
+            $check = $pdo->prepare(
+                'SELECT h.id, p.campaign_id FROM tmth_application_handovers h
+                 LEFT JOIN tmth_handover_projects p ON p.handover_id = h.id
+                 WHERE h.id = ? AND h.application_id = ? AND h.shared_at IS NULL'
+            );
             $check->execute([$handoverId, $applicationId]);
-            if (!$approved || !$check->fetchColumn()) {
+            $selected = $check->fetch(PDO::FETCH_ASSOC);
+            if (!$approved || !$selected) {
                 throw new InvalidArgumentException('Choose a private handover on this approved application.');
             }
-            $allocations = tmthReadHandoverAllocations($pdo, $input);
-            if (!$allocations) {
+            $campaignId = $selected['campaign_id'] === null ? null : (int) $selected['campaign_id'];
+            if ($action === 'set_campaign') {
+                $chosen = (int) filter_input(INPUT_POST, 'campaign_id', FILTER_VALIDATE_INT);
+                if ($campaignId !== null) {
+                    throw new InvalidArgumentException('This handover already has a campaign.');
+                }
+                $conflict = $pdo->prepare(
+                    'SELECT 1 FROM tmth_handover_allocations a JOIN donations d ON d.id = a.donation_id
+                     WHERE a.handover_id = ? AND d.campaign_id IS NOT NULL AND d.campaign_id <> ? LIMIT 1'
+                );
+                $conflict->execute([$handoverId, $chosen]);
+                if ($conflict->fetchColumn()) {
+                    throw new InvalidArgumentException('An existing donation is restricted to a different campaign.');
+                }
+                tmthHandoverSetCampaign($pdo, $handoverId, $chosen, (int) $_SESSION['user_id']);
+                tmthCaseEvent($pdo, $applicationId, 'campaign_linked', (int) $_SESSION['user_id'], null, $chosen);
+            }
+            $allocations = $action === 'allocate' ? tmthReadHandoverAllocations($pdo, $input, $campaignId) : [];
+            if ($action === 'allocate' && !$allocations) {
                 throw new InvalidArgumentException('Enter a confirmed donation number and amount.');
             }
             $existing = $pdo->prepare('SELECT 1 FROM tmth_handover_allocations WHERE handover_id = ? AND donation_id = ?');
@@ -142,7 +184,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new InvalidArgumentException("Donation #$id is already linked to this handover.");
                 }
             }
-            tmthSaveHandoverAllocations($pdo, $handoverId, $allocations);
+            if ($allocations) {
+                tmthSaveHandoverAllocations($pdo, $handoverId, $allocations);
+                tmthCaseEvent($pdo, $applicationId, 'donation_allocated', (int) $_SESSION['user_id'], null, $handoverId);
+            }
         } elseif ($action === 'record') {
             if (!$approved) {
                 throw new InvalidArgumentException('Approve this application before recording a handover.');
@@ -166,7 +211,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
-            $allocations = tmthReadHandoverAllocations($pdo, $input);
+            $campaignId = (int) filter_input(INPUT_POST, 'campaign_id', FILTER_VALIDATE_INT) ?: null;
+            $allocations = tmthReadHandoverAllocations($pdo, $input, $campaignId);
             $uploads = [];
             foreach (['camera', 'browse'] as $source) {
                 $files = $_FILES[$source] ?? [];
@@ -195,11 +241,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $save->execute([$applicationId, (int) $_SESSION['user_id'], $token, $date, $category, $items]);
             $handoverId = (int) $pdo->lastInsertId();
+            if ($campaignId !== null) {
+                tmthHandoverSetCampaign($pdo, $handoverId, $campaignId, (int) $_SESSION['user_id']);
+                tmthCaseEvent($pdo, $applicationId, 'campaign_linked', (int) $_SESSION['user_id'], null, $campaignId);
+            }
             $savePhoto = $pdo->prepare('INSERT INTO tmth_handover_photos (handover_id, storage_name) VALUES (?, ?)');
             foreach ($storedPhotos as $photo) {
                 $savePhoto->execute([$handoverId, $photo]);
             }
             tmthSaveHandoverAllocations($pdo, $handoverId, $allocations);
+            $progress = $pdo->prepare(
+                "UPDATE tmth_application_tracking SET public_status = 'assistance_in_progress', status_updated_at = UTC_TIMESTAMP()
+                 WHERE application_id = ? AND public_status <> 'completed'"
+            );
+            $progress->execute([$applicationId]);
+            tmthCaseEvent($pdo, $applicationId, 'handover_recorded', (int) $_SESSION['user_id'],
+                $progress->rowCount() > 0 ? 'assistance_in_progress' : null, $handoverId);
+            if ($allocations) {
+                tmthCaseEvent($pdo, $applicationId, 'donation_allocated', (int) $_SESSION['user_id'], null, $handoverId);
+            }
         } else {
             throw new InvalidArgumentException('Choose a valid handover action.');
         }
@@ -224,15 +284,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$history = $photos = $funding = [];
+$history = $photos = $funding = $campaigns = [];
 try {
     $query = $pdo->prepare(
-        'SELECT h.*, u.name AS recorder FROM tmth_application_handovers h
+        'SELECT h.*, p.campaign_id, c.title AS campaign_title, u.name AS recorder FROM tmth_application_handovers h
+         LEFT JOIN tmth_handover_projects p ON p.handover_id = h.id
+         LEFT JOIN campaigns c ON c.id = p.campaign_id
          LEFT JOIN users u ON u.id = h.recorded_by WHERE h.application_id = ?
          ORDER BY h.handover_date DESC, h.id DESC'
     );
     $query->execute([$applicationId]);
     $history = $query->fetchAll(PDO::FETCH_ASSOC);
+    $campaigns = $pdo->query('SELECT id, title FROM campaigns ORDER BY title, id')->fetchAll(PDO::FETCH_ASSOC);
     $query = $pdo->prepare(
         'SELECT p.id, p.handover_id FROM tmth_handover_photos p
          JOIN tmth_application_handovers h ON h.id = p.handover_id WHERE h.application_id = ? ORDER BY p.id'
@@ -260,7 +323,7 @@ $page_title = 'Application handover';
 include __DIR__ . '/header.php';
 ?>
 <main class="container py-4">
-    <a href="applications.php">Back to applications</a>
+    <a href="applications.php">Back to applications</a> · <a href="application_case.php?id=<?= $applicationId ?>">Case history</a>
     <h1 class="h3 mt-3">Handover for <?= handoverText($application['name']) ?></h1>
     <p class="text-muted">Application #<?= $applicationId ?></p>
     <?php if ($error !== ''): ?>
@@ -284,6 +347,14 @@ include __DIR__ . '/header.php';
                     <?php foreach ($categories as $category): ?>
                         <option<?= ($input['category'] ?? '') === $category ? ' selected' : '' ?>><?= handoverText($category) ?></option>
                     <?php endforeach; ?>
+                </select>
+            </label>
+            <label class="col-md-4">Campaign
+                <select class="form-select" name="campaign_id">
+                    <option value="">General assistance</option>
+                <?php foreach ($campaigns as $campaign): ?>
+                    <option value="<?= (int) $campaign['id'] ?>"<?= (int) ($input['campaign_id'] ?? 0) === (int) $campaign['id'] ? ' selected' : '' ?>><?= handoverText($campaign['title']) ?></option>
+                <?php endforeach; ?>
                 </select>
             </label>
             <label class="col-12">Items and quantities
@@ -342,6 +413,23 @@ include __DIR__ . '/header.php';
             <?php foreach ($funding[$entryId] ?? [] as $allocation): ?>
                 <p class="mb-1">Donation #<?= (int) $allocation['donation_id'] ?> · ৳<?= handoverText($allocation['amount']) ?></p>
             <?php endforeach; ?>
+            <p class="small">Campaign <?= handoverText($entry['campaign_title'] ?? ($entry['campaign_id'] ? ('#' . $entry['campaign_id']) : 'General assistance')) ?></p>
+            <?php if (!$entry['shared_at'] && $application['status'] === 'approved' && !$entry['campaign_id']): ?>
+                <form method="post" class="row g-2 mb-2">
+                    <input type="hidden" name="csrf" value="<?= handoverText($csrf) ?>">
+                    <input type="hidden" name="action" value="set_campaign">
+                    <input type="hidden" name="handover_id" value="<?= $entryId ?>">
+                    <label class="col-md-6">Link this handover to a campaign
+                        <select class="form-select" name="campaign_id" required>
+                            <option value="">Choose a campaign</option>
+                <?php foreach ($campaigns as $campaign): ?>
+                    <option value="<?= (int) $campaign['id'] ?>"<?= (int) ($input['campaign_id'] ?? 0) === (int) $campaign['id'] ? ' selected' : '' ?>><?= handoverText($campaign['title']) ?></option>
+                <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <div class="col-12"><button class="btn btn-outline-secondary btn-sm">Link campaign</button></div>
+                </form>
+            <?php endif; ?>
             <?php if (!$entry['shared_at'] && $application['status'] === 'approved'): ?>
                 <details class="mt-3">
                     <summary>Link a donation</summary>
