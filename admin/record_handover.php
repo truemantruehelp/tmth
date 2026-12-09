@@ -185,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new InvalidArgumentException('Take or browse for one to three handover photos.');
             }
             foreach ($uploads as $upload) {
-                $storedPhotos[] = tmthApplicantStorePhoto($upload)['storage_name'];
+                $storedPhotos[] = tmthApplicantStorePhoto($upload, 960, 250 * 1024)['storage_name'];
             }
 
             $save = $pdo->prepare(
@@ -303,7 +303,7 @@ include __DIR__ . '/header.php';
                 <input class="form-control" type="file" name="browse[]" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="handover-photo-help">
             </label>
         </div>
-        <p class="small text-muted mt-2" id="handover-photo-help">Add one to three photos total from the camera, gallery, or both. JPEG, PNG, and WebP files can be up to 10 MB each.</p>
+        <p class="small text-muted mt-2" id="handover-photo-help">Add one to three photos total from the camera, gallery, or both. JPEG, PNG, and WebP files can be up to 10 MB each. TMTH saves each photo as a JPEG of up to 250 KB.</p>
         <p class="small mb-2" id="handover-photo-count" role="status"></p>
         <div id="handover-preview" class="d-flex flex-wrap gap-2" aria-live="polite"></div>
         <button type="button" class="btn btn-outline-secondary btn-sm align-self-start mt-2" id="clear-handover-photos" hidden>Clear selected photos</button>

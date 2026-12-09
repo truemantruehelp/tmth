@@ -64,7 +64,7 @@ function tmthApplicantMediaPath(string $storageName): ?string
     return $directory . DIRECTORY_SEPARATOR . $storageName;
 }
 
-function tmthApplicantStorePhoto(array $file): array
+function tmthApplicantStorePhoto(array $file, int $maxEdge = 1600, int $maxBytes = 2 * 1024 * 1024): array
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK ||
         empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name']) ||
@@ -88,7 +88,7 @@ function tmthApplicantStorePhoto(array $file): array
     if (!$image) {
         throw new InvalidArgumentException('The selected photo could not be read.');
     }
-    $scale = min(1, 1600 / max($info[0], $info[1]));
+    $scale = min(1, $maxEdge / max($info[0], $info[1]));
     $width = max(1, (int) round($info[0] * $scale));
     $height = max(1, (int) round($info[1] * $scale));
     $resized = ($width === $info[0] && $height === $info[1]) ? $image : imagescale($image, $width, $height);
@@ -112,11 +112,22 @@ function tmthApplicantStorePhoto(array $file): array
     } else {
         imagedestroy($image);
     }
-    ob_start();
-    $encoded = imagejpeg($jpeg, null, 82);
-    $output = ob_get_clean();
+    $output = null;
+    $qualities = $maxBytes < 2 * 1024 * 1024 ? [82, 72, 62, 52, 42, 32] : [82];
+    foreach ($qualities as $quality) {
+        ob_start();
+        $encoded = imagejpeg($jpeg, null, $quality);
+        $candidate = ob_get_clean();
+        if (!$encoded || !is_string($candidate)) {
+            break;
+        }
+        if (strlen($candidate) <= $maxBytes) {
+            $output = $candidate;
+            break;
+        }
+    }
     imagedestroy($jpeg);
-    if (!$encoded || !is_string($output) || strlen($output) > 2 * 1024 * 1024) {
+    if ($output === null) {
         throw new InvalidArgumentException('The processed photo is too large. Choose a smaller image.');
     }
     try {
