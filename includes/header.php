@@ -17,7 +17,7 @@ $is_homepage = (basename($_SERVER['PHP_SELF']) == 'index.php');
     <meta name="description" content="<?php echo htmlspecialchars($tmthPageMetadata['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">
     <meta name="keywords" content="charity, donation, help, support, education, healthcare, emergency relief">
     <meta name="author" content="TrueManTrueHelp">
-    <link rel="icon" type="image/png" href="<?php echo SITE_URL; ?>/assets/images/favicon.png" />
+    <link rel="icon" type="image/png" href="<?php echo SITE_URL; ?>/assets/images/tmth-mark.png" />
 
   <!-- ===== Preload Critical Resources ===== -->
   <link rel="preload" href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" as="style" onload="this.onload=null;this.rel='stylesheet'">

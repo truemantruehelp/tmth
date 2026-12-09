@@ -8,6 +8,7 @@ $staffUrl = static function (string $path) use ($staffSiteDirectory): string {
 <!doctype html>
 <html lang="en">
 <head>
+    <link rel="icon" type="image/png" href="<?= $staffUrl('assets/images/tmth-mark.png') ?>">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= programEscape($pageTitle) ?> | TMTH staff</title>
@@ -17,7 +18,7 @@ $staffUrl = static function (string $path) use ($staffSiteDirectory): string {
 <a class="skip-link" href="#main-content">Skip to main content</a>
 <header class="masthead">
     <div class="wrap">
-        <strong>True Man True Help</strong>
+        <strong><img src="<?= $staffUrl('assets/images/tmth-mark.png') ?>" width="40" height="40" alt="" style="vertical-align:middle; margin-inline-end:.35rem"> True Man True Help</strong>
         <nav aria-label="Staff navigation">
             <?php if (($access ?? null) === 'gp'): ?>
                 <a href="<?= $staffUrl('admin/gp_dashboard.php') ?>">Doctor dashboard</a>

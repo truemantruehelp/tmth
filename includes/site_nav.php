@@ -9,7 +9,7 @@ $tmthNavActive = static function (string $page) use ($tmthCurrentPage): string {
 };
 ?>
 <header class="tmth-site-header"><div class="tmth-nav-wrap">
-<a class="tmth-brand" href="<?= $tmthNavUrl('index.php') ?>" aria-label="True Man True Help home"><span class="tmth-brand-mark">TMTH</span><span class="tmth-brand-name">TRUE MAN TRUE HELP<small>SUPPORT · DIGNITY · OPPORTUNITY</small></span></a>
+<a class="tmth-brand" href="<?= $tmthNavUrl('index.php') ?>" aria-label="True Man True Help home"><img src="<?= $tmthNavUrl('assets/images/tmth-mark.png') ?>" width="46" height="46" alt="" style="display:block; flex:none"><span class="tmth-brand-name">TRUE MAN TRUE HELP<small>SUPPORT · DIGNITY · OPPORTUNITY</small></span></a>
 <button class="tmth-nav-toggle" type="button" aria-expanded="false" aria-controls="tmth-main-menu"><span class="tmth-menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>Menu</span></button>
 <div class="tmth-nav-menu" id="tmth-main-menu"><ul class="tmth-nav-links">
 <li><a class="tmth-nav-link" href="<?= $tmthNavUrl('index.php') ?>"<?= $tmthNavActive('index.php') ?>>Home</a></li>

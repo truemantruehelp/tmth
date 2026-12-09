@@ -52,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="icon" type="image/png" href="assets/images/tmth-mark.png">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo getSiteName(); ?> - Register</title>
@@ -445,7 +446,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         <!-- Auth Header -->
         <div class="auth-header">
             <div class="brand-logo">
-                <i class="fas fa-hands-helping"></i>
+                <img src="assets/images/tmth-mark.png" width="56" height="56" alt="" style="display:block; margin:0 auto .5rem">
                 <div class="brand-name"><?php echo getSiteName(); ?></div>
             </div>
             <h1 class="auth-title">Join Our Community</h1>
