@@ -2,15 +2,36 @@
 $values = $story ?? [];
 $currentDisplayName = $values['display_name'] ?? 'TMTH applicant';
 $currentSummary = $values['summary'] ?? '';
-$currentApplication = (int) ($values['application_id'] ?? 0);
+$savedApplication = (int) ($values['application_id'] ?? 0);
+$currentApplication = $savedApplication;
 if ($currentApplication < 1 && empty($story)) {
     $requestedApplicationId = filter_input(INPUT_GET, 'application_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $currentApplication = $requestedApplicationId ? (int) $requestedApplicationId : 0;
 }
 ?>
-<label>Assistance application ID (required before story approval)<small lang="bn">গল্প অনুমোদনের আগে অনুমোদিত আবেদনের আইডি দিন</small>
-    <input name="application_id" type="number" min="1" step="1" value="<?= $currentApplication ?: '' ?>">
+<label>Existing assistance application ID<small lang="bn">আগে আবেদন করা থাকলে আবেদনের নম্বর দিন</small>
+    <input name="application_id" type="number" min="1" step="1" value="<?= tmthStoryEsc(filter_input(INPUT_POST, 'application_id') ?? ($currentApplication ?: '')) ?>">
 </label>
+<?php if ($savedApplication < 1): ?>
+    <fieldset>
+        <legend>Create an assistance application automatically · স্বয়ংক্রিয়ভাবে সহায়তার আবেদন তৈরি</legend>
+        <p>If an application already exists for this request, enter its number above. Otherwise, leave the number blank and fill in these private details. Saving creates a pending application for review and handover.</p>
+        <label>Applicant’s private name
+            <input name="applicant_name" maxlength="100" value="<?= tmthStoryEsc(filter_input(INPUT_POST, 'applicant_name')) ?>">
+        </label>
+        <label>Applicant’s private mobile number
+            <input name="applicant_mobile" type="tel" maxlength="24" value="<?= tmthStoryEsc(filter_input(INPUT_POST, 'applicant_mobile')) ?>">
+        </label>
+        <label>Assistance category
+            <select name="applicant_purpose">
+                <option value="">Choose a category</option>
+                <?php foreach (['food' => 'Food and basic needs', 'medical' => 'Medical and medicine', 'education' => 'Education', 'emergency' => 'Emergency', 'other' => 'Other'] as $key => $label): ?>
+                    <option value="<?= $key ?>"<?= filter_input(INPUT_POST, 'applicant_purpose') === $key ? ' selected' : '' ?>><?= $label ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+    </fieldset>
+<?php endif; ?>
 <label>Public display name (use “TMTH applicant” for an anonymous story)<small lang="bn">প্রকাশের নাম (পরিচয় গোপন রাখতে “TMTH applicant” লিখুন)</small>
     <input name="display_name" maxlength="100" value="<?= tmthStoryEsc($currentDisplayName) ?>" required>
 </label>

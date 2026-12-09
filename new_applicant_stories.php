@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/program_access.php';
 require_once __DIR__ . '/includes/new_applicant_stories.php';
+require_once __DIR__ . '/includes/application_cases.php';
 
 header('Cache-Control: no-store, private');
 $permissions = tmthApplicantPermissions($pdo);
@@ -18,6 +19,8 @@ $canManageApplicantStories = true;
 $pageTitle = 'New Applicant Stories';
 $_SESSION['tmth_applicant_story_token'] ??= bin2hex(random_bytes(32));
 $token = $_SESSION['tmth_applicant_story_token'];
+$_SESSION['tmth_story_create_token'] ??= bin2hex(random_bytes(32));
+$createToken = $_SESSION['tmth_story_create_token'];
 $message = $_SESSION['tmth_applicant_story_message'] ?? '';
 unset($_SESSION['tmth_applicant_story_message']);
 $error = '';
@@ -90,8 +93,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = (string) filter_input(INPUT_POST, 'action');
         $actorId = (int) $_SESSION['user_id'];
         $current = null;
+        $savingStory = $action === 'create' || $action === 'save';
+        if ($savingStory) {
+            if ($action === 'create' && !hash_equals($createToken, (string) filter_input(INPUT_POST, 'create_token'))) {
+                throw new InvalidArgumentException('This draft was already sent or the form expired. Reload New Applicant Stories before creating another.');
+            }
+            $pdo->beginTransaction();
+        }
         if ($postStoryId) {
-            $query = $pdo->prepare('SELECT * FROM tmth_applicant_stories WHERE id = ?');
+            $query = $pdo->prepare('SELECT * FROM tmth_applicant_stories WHERE id = ?' . ($savingStory ? ' FOR UPDATE' : ''));
             $query->execute([$postStoryId]);
             $current = $query->fetch(PDO::FETCH_ASSOC);
             if (!$current || (!$permissions['admin'] && (int) $current['created_by'] !== $actorId)) {
@@ -106,7 +116,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $displayName = trim((string) filter_input(INPUT_POST, 'display_name'));
             $summary = trim((string) filter_input(INPUT_POST, 'summary'));
-            $applicationId = filter_input(INPUT_POST, 'application_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $postedApplication = trim((string) filter_input(INPUT_POST, 'application_id'));
+            $applicationId = $postedApplication === '' ? (int) ($current['application_id'] ?? 0)
+                : filter_var($postedApplication, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($applicationId === false) {
+                throw new InvalidArgumentException('Enter a valid assistance application number or leave it blank to create a case.');
+            }
             if ($displayName === '') {
                 $displayName = 'TMTH applicant';
             }
@@ -114,15 +129,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 !preg_match('/\A[^\x00]{0,3000}\z/us', $summary)) {
                 throw new InvalidArgumentException('Enter a display name under 100 characters and a summary under 3,000 characters.');
             }
-            if (($current['status'] ?? '') === 'approved') {
-                tmthStoryRequireApprovedApplication($pdo, (int) $applicationId);
-            } elseif ($applicationId) {
-                $check = $pdo->prepare('SELECT id FROM applications WHERE id = ?');
+            if ($applicationId) {
+                $check = $pdo->prepare('SELECT status FROM applications WHERE id = ? FOR UPDATE');
                 $check->execute([$applicationId]);
-                if (!$check->fetchColumn()) {
-                    throw new InvalidArgumentException('Choose an existing assistance application or leave this field blank.');
+                $applicationStatus = $check->fetchColumn();
+                if ($applicationStatus === false) {
+                    throw new InvalidArgumentException('That assistance application was not found. Check the number or clear it to create a new case.');
+                }
+                if (($current['status'] ?? '') === 'approved' && $applicationStatus !== 'approved') {
+                    throw new InvalidArgumentException('An approved story must link to an approved application.');
                 }
             }
+
             $recorded = filter_input(INPUT_POST, 'consent_recorded') === '1';
             $method = (string) filter_input(INPUT_POST, 'consent_method');
             $summaryConsent = filter_input(INPUT_POST, 'consent_summary_public') === '1';
@@ -140,6 +158,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $consentBy = !$recorded ? null : ($consentChanged ? $actorId : (int) $current['consent_recorded_by']);
             $consentAt = !$recorded ? null : ($consentChanged ? date('Y-m-d H:i:s') : $current['consent_recorded_at']);
 
+            $trackingCode = null;
+            if (!$applicationId) {
+                $privateName = trim((string) filter_input(INPUT_POST, 'applicant_name'));
+                $mobile = tmthCasePhone(trim((string) filter_input(INPUT_POST, 'applicant_mobile')));
+                $purpose = (string) filter_input(INPUT_POST, 'applicant_purpose');
+                if (!preg_match('/\A[^\p{C}]{2,100}\z/u', $privateName) ||
+                    !preg_match('/\A[0-9]{10,11}\z/', $mobile) ||
+                    !in_array($purpose, ['food', 'medical', 'education', 'emergency', 'other'], true)) {
+                    throw new InvalidArgumentException('Enter the applicant’s private name, mobile number, and assistance category to create the application.');
+                }
+                $insertCase = $pdo->prepare(
+                    "INSERT INTO applications (name, mobile, fund_purpose, status, application_date)
+                     VALUES (?, ?, ?, 'pending', NOW())"
+                );
+                $insertCase->execute([$privateName, $mobile, $purpose]);
+                $applicationId = (int) $pdo->lastInsertId();
+                $trackingCode = tmthCaseIssueTracking($pdo, $applicationId, 'received');
+            }
+
             if ($action === 'create') {
                 $insert = $pdo->prepare('INSERT INTO tmth_applicant_stories
                     (application_id, created_by, display_name, summary, consent_recorded, consent_method,
@@ -149,7 +186,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $recorded ? $method : null, $consentBy, $consentAt, (int) $summaryConsent, (int) $photoConsent, (int) $videoConsent]);
                 $newId = (int) $pdo->lastInsertId();
                 tmthApplicantAudit($pdo, $newId, $actorId, 'create');
-                $_SESSION['tmth_applicant_story_message'] = 'Private draft created. Add approved media, then submit it for review.';
+                tmthCaseEvent($pdo, $applicationId, $trackingCode ? 'submitted_from_story' : 'story_linked', $actorId,
+                    $trackingCode ? 'received' : null, $newId);
+                $pdo->commit();
+                unset($_SESSION['tmth_story_create_token']);
+                $_SESSION['tmth_applicant_story_message'] = $trackingCode
+                    ? "Private story draft and pending assistance application #$applicationId created. Give this private tracking code only to the verified applicant: $trackingCode."
+                    : "Private draft linked to assistance application #$applicationId. Add consented media, then submit for review.";
                 header('Location: new_applicant_stories.php?id=' . $newId, true, 303);
                 exit;
             }
@@ -159,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $update = $pdo->prepare('UPDATE tmth_applicant_stories SET application_id = ?, display_name = ?, summary = ?,
                 consent_recorded = ?, consent_method = ?, consent_recorded_by = ?, consent_recorded_at = ?,
                 consent_summary_public = ?, consent_photos_public = ?, consent_video_public = ?,
-                status = CASE WHEN published_at IS NOT NULL THEN "approved" WHEN status = "submitted" THEN "draft" ELSE status END,
+                status = CASE WHEN ? = 1 OR status = "submitted" THEN "draft" ELSE status END,
                 published_at = NULL,
                 privacy_reviewed_by = NULL, privacy_reviewed_at = NULL, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?');
@@ -167,9 +210,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $recorded ? $method : null, $consentBy, $consentAt, (int) $summaryConsent,
                 (int) $photoConsent, (int) $videoConsent, $postStoryId]);
             tmthApplicantAudit($pdo, $postStoryId, $actorId, 'edit');
-            $_SESSION['tmth_applicant_story_message'] = $wasPublished
-                ? 'Changes saved. The story is unpublished and must be reviewed again.'
-                : ($wasSubmitted ? 'Changes saved to a private draft. Submit it again for administrator review.' : 'Draft saved.');
+            if ($trackingCode !== null || $applicationId !== (int) ($current['application_id'] ?? 0)) {
+                tmthCaseEvent($pdo, $applicationId, $trackingCode ? 'submitted_from_story' : 'story_linked', $actorId,
+                    $trackingCode ? 'received' : null, $postStoryId);
+            }
+            $pdo->commit();
+            $_SESSION['tmth_applicant_story_message'] = $trackingCode
+                ? "Pending assistance application #$applicationId created and linked. The story is a private draft. Give this tracking code only to the verified applicant: $trackingCode."
+                : ($wasPublished
+                    ? 'Changes saved. The story is unpublished and must be reviewed again.'
+                    : ($wasSubmitted ? 'Changes saved to a private draft. Submit it again for administrator review.' : 'Draft saved.'));
             header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
             exit;
         }
@@ -377,6 +427,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: new_applicant_stories.php?id=' . $postStoryId, true, 303);
         exit;
     } catch (InvalidArgumentException $exception) {
+        if (($savingStory ?? false) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         $error = $exception->getMessage();
         if ($isMediaUploadRequest) {
             header('Content-Type: application/json; charset=utf-8');
@@ -384,6 +437,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     } catch (Throwable $exception) {
+        if (($savingStory ?? false) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log('TMTH applicant story operation failed: ' . get_class($exception));
         http_response_code(503);
         $error = 'The story could not be saved. Check the migration and media storage, then try again.';
@@ -447,6 +503,7 @@ include __DIR__ . '/includes/program_staff_header.php';
         <form method="post" class="workflow-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
             <input type="hidden" name="action" value="create">
+            <input type="hidden" name="create_token" value="<?= tmthStoryEsc($createToken) ?>">
             <?php include __DIR__ . '/includes/new_applicant_story_fields.php'; ?>
             <button type="submit">Create private draft</button>
         </form>
@@ -458,6 +515,7 @@ include __DIR__ . '/includes/program_staff_header.php';
         <form method="post" class="workflow-form">
             <input type="hidden" name="token" value="<?= tmthStoryEsc($token) ?>">
             <input type="hidden" name="action" value="create">
+            <input type="hidden" name="create_token" value="<?= tmthStoryEsc($createToken) ?>">
             <?php include __DIR__ . '/includes/new_applicant_story_fields.php'; ?>
             <button type="submit">Create private draft</button>
         </form>
@@ -487,6 +545,16 @@ include __DIR__ . '/includes/program_staff_header.php';
     }
     ?>
     <p><a href="new_applicant_stories.php">← Back to stories</a> · Status: <strong><?= tmthStoryEsc(ucfirst($story['status'])) ?></strong></p>
+    <?php if ($story['application_id']): ?>
+        <p>Assistance application
+            <?php if ($permissions['admin']): ?>
+                <a href="admin/application_case.php?id=<?= (int) $story['application_id'] ?>">#<?= (int) $story['application_id'] ?></a>
+            <?php else: ?>
+                #<?= (int) $story['application_id'] ?>
+            <?php endif; ?>
+            · Approve the assistance application in Admin → Applications before approving the story.
+        </p>
+    <?php endif; ?>
     <?php if ($story['rejection_note']): ?><p class="notice error">Administrator feedback: <?= tmthStoryEsc($story['rejection_note']) ?></p><?php endif; ?>
     <?php if ($canEdit): ?>
         <h2>Edit private story details</h2>
