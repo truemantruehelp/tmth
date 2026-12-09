@@ -47,7 +47,15 @@ function requireProgramAccess(PDO $pdo, bool $adminOnly = false): string
     header('X-Robots-Tag: noindex, nofollow');
 
     if (!isLoggedIn() || empty($_SESSION['password_authenticated'])) {
-        redirect('../login.php?next=programs');
+        $destinations = [
+            'gp_dashboard.php' => 'doctor-dashboard',
+            'gp_doctors.php' => 'doctor-directory',
+            'gp_enrollments.php' => 'doctor-applications',
+            'gp_service_certificates.php' => 'doctor-certificates',
+            'discord_notifications.php' => 'discord-announcements',
+        ];
+        $page = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+        redirect('../login.php?next=' . ($destinations[$page] ?? 'programs'));
     }
 
     try {

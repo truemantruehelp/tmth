@@ -2,8 +2,21 @@
 // login.php
 require_once 'includes/config.php';
 require_once 'includes/accounting.php';
+require_once __DIR__ . '/includes/program_access.php';
 $next = filter_input(INPUT_GET, 'next');
-$staffDestination = ['programs' => 'admin/program_requests.php', 'accounting' => 'admin/accounting.php', 'tmth-chat' => 'tmth_chat.php', 'chat-accounting' => 'tmth_chat.php?accounting=1#staff-accounting', 'donations' => 'donation_history.php'][$next ?? ''] ?? null;
+$staffDestination = [
+    'programs' => 'admin/program_requests.php',
+    'accounting' => 'admin/accounting.php',
+    'tmth-chat' => 'tmth_chat.php',
+    'chat-accounting' => 'tmth_chat.php?accounting=1#staff-accounting',
+    'donations' => 'donation_history.php',
+    'doctor-dashboard' => 'admin/gp_dashboard.php',
+    'doctor-directory' => 'admin/gp_doctors.php',
+    'doctor-applications' => 'admin/gp_enrollments.php',
+    'doctor-certificates' => 'admin/gp_service_certificates.php',
+    'discord-announcements' => 'admin/discord_notifications.php',
+    'new-applicant-stories' => 'new_applicant_stories.php',
+][$next ?? ''] ?? null;
 
 function tmthLoginDestination(PDO $pdo, ?string $staffDestination): string
 {
