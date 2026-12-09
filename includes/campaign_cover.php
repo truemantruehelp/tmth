@@ -18,7 +18,25 @@ function tmthCampaignCover(array $campaign): array
         return [$image, false];
     }
 
+    return [tmthCampaignIllustration($campaign), true];
+}
+
+function tmthCampaignIllustration(array $campaign): string
+{
+    $specific = match ((int) ($campaign['id'] ?? 0)) {
+        9 => 'medicine',
+        5 => 'books',
+        default => null,
+    };
+    if ($specific !== null) {
+        $candidate = 'assets/images/home-causes/' . $specific . '.webp';
+        if (is_file(dirname(__DIR__) . '/' . $candidate)) {
+            return $candidate;
+        }
+    }
+
     $subjects = [
+        'assets/images/home-causes/environment.webp' => '/environment|planting|saplings?|পরিবেশ|বৃক্ষরোপণ/iu',
         'livelihood.webp' => '/\bgoats?\b|livestock|poultry|ছাগল/iu',
         'sewing.webp' => '/sewing|tailor|empower|employment|livelihood|সেলাই/iu',
         'water.webp' => '/tube\s*(?:well|call)|\bwater\b|নলকূপ/iu',
@@ -30,11 +48,13 @@ function tmthCampaignCover(array $campaign): array
     ];
     foreach (['title', 'category_name', 'parent_category_name'] as $field) {
         foreach ($subjects as $filename => $pattern) {
-            if (preg_match($pattern, (string) ($campaign[$field] ?? ''))) {
-                return ['assets/images/campaign-fallbacks/' . $filename, true];
+            $path = str_starts_with($filename, 'assets/') ? $filename : 'assets/images/campaign-fallbacks/' . $filename;
+            if (preg_match($pattern, (string) ($campaign[$field] ?? '')) &&
+                is_file(dirname(__DIR__) . '/' . $path)) {
+                return $path;
             }
         }
     }
 
-    return ['assets/images/our-story.jpg', true];
+    return 'assets/images/our-story.jpg';
 }

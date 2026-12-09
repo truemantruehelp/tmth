@@ -209,11 +209,10 @@ include 'includes/header.php';
                             <div class="campaign-card-hover h-100">
                                 <div class="campaign-image">
                                     <?php [$cover, $illustration] = tmthCampaignCover($campaign); ?>
-                                    <img src="<?= htmlspecialchars($cover, ENT_QUOTES, 'UTF-8') ?>" loading="lazy" decoding="async" 
+                                    <img src="<?= htmlspecialchars($cover, ENT_QUOTES, 'UTF-8') ?>" loading="lazy" decoding="async"
+                                         <?php if (!$illustration): ?>data-cover-fallback="<?= htmlspecialchars(tmthCampaignIllustration($campaign), ENT_QUOTES, 'UTF-8') ?>"<?php endif; ?>
                                          class="img-fluid" alt="<?php echo htmlspecialchars($campaign['title']); ?>">
-                                    <?php if ($illustration): ?>
-                                        <span class="campaign-cover-caption">Illustrative image</span>
-                                    <?php endif; ?>
+                                    <span class="campaign-cover-caption"<?= $illustration ? '' : ' hidden' ?>>Illustrative image</span>
                                     <div class="campaign-overlay">
                                         <span class="badge campaign-badge">
                                             <?php 
@@ -610,6 +609,20 @@ html {
 </style>
 
 <script>
+document.querySelectorAll('#campaignsGrid img[data-cover-fallback]').forEach(img => {
+    const showFallback = () => {
+        img.src = img.dataset.coverFallback;
+        delete img.dataset.coverFallback;
+        const caption = img.nextElementSibling;
+        if (caption) caption.hidden = false;
+    };
+    img.addEventListener('error', showFallback, {once: true});
+    if (img.complete && img.naturalWidth === 0) {
+        img.removeEventListener('error', showFallback);
+        showFallback();
+    }
+});
+
 document.addEventListener('DOMContentLoaded', function() {
     // Animate progress bars
     const progressBars = document.querySelectorAll('.progress-bar');
