@@ -50,12 +50,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $app_id = $_POST['app_id'];
 
         try {
-            // Get file names to delete
-            $stmt = $pdo->prepare("SELECT id_card, photo, proof FROM applications WHERE id = ?");
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare("SELECT id_card, photo, proof FROM applications WHERE id = ? FOR UPDATE");
             $stmt->execute([$app_id]);
             $app = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            // Delete files
+            $handovers = $pdo->prepare('SELECT 1 FROM tmth_application_handovers WHERE application_id = ? LIMIT 1');
+            $handovers->execute([$app_id]);
+            if ($handovers->fetchColumn()) {
+                throw new DomainException('This application has handover records and cannot be deleted.');
+            }
+
+            $stmt = $pdo->prepare("DELETE FROM applications WHERE id = ?");
+            $stmt->execute([$app_id]);
+            $pdo->commit();
+
             if ($app) {
                 $upload_dir = '../assets/images/application/';
                 $files = [$app['id_card'], $app['photo'], $app['proof']];
@@ -66,12 +75,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 }
             }
 
-            // Delete from database
-            $stmt = $pdo->prepare("DELETE FROM applications WHERE id = ?");
-            $stmt->execute([$app_id]);
             $success = "Application deleted successfully!";
-        } catch (PDOException $e) {
-            $error = "Failed to delete application: " . $e->getMessage();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $error = $e instanceof DomainException ? $e->getMessage() : 'Failed to delete application.';
         }
     }
 
@@ -452,6 +461,7 @@ $urgent_apps = $pdo->query("SELECT COUNT(*) as count FROM applications WHERE urg
                                         <?php endif; ?>
 
                                         <?php if (($app['status'] ?? '') === 'approved'): ?>
+                                            <a class="btn btn-outline-primary" href="record_handover.php?application=<?= (int) $app['id'] ?>">Handovers</a>
                                             <?php if (!empty($app['applicant_story_id'])): ?>
                                                 <a class="btn btn-outline-info" title="Open applicant story (<?= htmlspecialchars(ucfirst((string) $app['applicant_story_status']), ENT_QUOTES, 'UTF-8') ?>)"
                                                    aria-label="Open applicant story"
