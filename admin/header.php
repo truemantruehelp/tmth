@@ -7,6 +7,7 @@ $sidebarCollapsed = $_SESSION['sidebar_collapsed'];
 <!doctype html>
 <html lang="en">
 <head>
+    <link rel="icon" type="image/png" href="../assets/images/tmth-mark.png">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php echo htmlspecialchars("TrueManTrueHelp - Admin - " . $page_title); ?></title>
@@ -245,7 +246,7 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
 
 <aside class="sidebar" id="sidebar">
   <div class="brand">
-    <div class="logo-icon"><i class="fas fa-hands-helping"></i></div>
+    <img src="../assets/images/tmth-mark.png" width="42" height="42" alt="" style="flex:none">
     <div class="brand-name">TMTH</div>
   </div>
   <button id="sidebarEdgeToggle" class="sidebar-toggle-edge">

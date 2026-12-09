@@ -11,7 +11,7 @@
                 <div class="col-lg-4 col-md-6" data-aos="fade-up">
                     <div class="footer-brand mb-4">
                         <a class="navbar-brand footer-logo" href="index.php">
-                            <i class="fas fa-hands-helping"></i>
+                            <img src="assets/images/tmth-mark.png" width="42" height="42" alt="" style="vertical-align:middle; margin-inline-end:.35rem">
                             <?php echo defined('SITE_NAME') ? SITE_NAME : 'TrueManTrueHelp'; ?>
                         </a>
                     </div>
