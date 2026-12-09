@@ -2,6 +2,8 @@
 require_once 'includes/config.php';
 require_once 'includes/tmth_assistant.php';
 
+require_once __DIR__ . '/includes/application_handovers.php';
+
 header('Cache-Control: no-store, private');
 $account = tmthDonorAccount($pdo);
 $accessDenied = false;
@@ -21,6 +23,7 @@ $size = 25;
 $error = false;
 $records = [];
 $trackingCode = null;
+$handoverLinks = [];
 $summary = ['completed_count' => 0, 'completed_amount' => 0, 'pending_count' => 0, 'pending_amount' => 0, 'all_count' => 0];
 
 if (!$accessDenied) {
@@ -37,6 +40,11 @@ try {
     $query->execute([$account]);
     $summary = array_merge($summary, $query->fetch(PDO::FETCH_ASSOC) ?: []);
     $records = tmthDonorRecords($pdo, $account, $size + 1, ($page - 1) * $size);
+    try {
+        $handoverLinks = tmthHandoverDonorLinks($pdo, $account, array_column($records, 'id'));
+    } catch (PDOException $exception) {
+        error_log('TMTH handover links unavailable');
+    }
     try {
         $trackingCode = tmthDonorTrackingCode($pdo, $account);
     } catch (PDOException $exception) {
@@ -121,7 +129,10 @@ include 'includes/header.php';
                             <td><span class="badge bg-<?= $badge ?>"><?= programEscape(ucfirst($status ?: 'unknown')) ?></span></td>
                             <td><?php if (!empty($record['campaign_id']) && !empty($record['has_project_report'])): ?>
                                 <a class="btn btn-sm btn-outline-primary" href="donor_project_report.php?campaign=<?= (int) $record['campaign_id'] ?>">View spending report</a>
-                            <?php else: ?><span class="small text-muted">Available after accounting verification</span><?php endif; ?></td>
+                            <?php else: ?><span class="small text-muted">Available after accounting verification</span><?php endif; ?>
+                            <?php if (isset($handoverLinks[$record['id']])): ?>
+                                <a class="btn btn-sm btn-outline-success" href="donation_handover.php?donation=<?= (int) $record['id'] ?>">View handovers</a>
+                            <?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

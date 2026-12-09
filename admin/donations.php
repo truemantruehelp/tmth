@@ -345,6 +345,7 @@ $completed_donations = $pdo->query("SELECT COUNT(*) as count FROM donations WHER
                                          class="rounded-circle me-3" width="40" height="40">
                                     <div>
                                         <strong class="text-dark"><?php echo htmlspecialchars($donation['donor_name']); ?></strong>
+                                        <small class="d-block text-muted">Donation #<?= (int) $donation['id'] ?></small>
                                         <br>
                                         <small class="text-muted"><?php echo htmlspecialchars($donation['donor_email']); ?></small>
                                         <?php if($donation['is_anonymous']): ?>
