@@ -164,7 +164,22 @@ include 'includes/header.php';
                     $percent = $goal > 0 ? max(0, min(100, (int) round(100 * $raised / $goal))) : 0;
                     ?>
                     <article class="home-card">
-                        <?php [$cover, $illustration] = tmthCampaignCover($campaign); ?>
+                        <?php
+                        [$cover, $illustration] = tmthCampaignCover($campaign);
+                        $featuredCover = match ((int) $campaign['id']) {
+                            9 => 'medicine',
+                            5 => 'books',
+                            default => preg_match('/environment|পরিবেশ/iu', (string) ($campaign['category_name'] ?? ''))
+                                ? 'environment' : null,
+                        };
+                        if ($featuredCover !== null) {
+                            $featuredPath = 'assets/images/home-causes/' . $featuredCover . '.webp';
+                            if (is_file(__DIR__ . '/' . $featuredPath)) {
+                                $cover = $featuredPath;
+                                $illustration = true;
+                            }
+                        }
+                        ?>
                         <img src="<?= programEscape($cover) ?>" alt="" loading="lazy" decoding="async">
                         <?php if ($illustration): ?><p class="small px-3 pt-2 mb-0">Illustrative image</p><?php endif; ?>
                         <div class="home-card-body">
