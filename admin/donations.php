@@ -75,6 +75,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['delete_donation'])) {
         
         if ($donation) {
             requireUnreconciledDonation($pdo, (int) $donation_id);
+            $allocations = $pdo->prepare('SELECT 1 FROM tmth_handover_allocations WHERE donation_id = ? LIMIT 1');
+            $allocations->execute([$donation_id]);
+            if ($allocations->fetchColumn()) {
+                throw new DomainException('This donation is linked to a handover. Keep it for the financial audit trail.');
+            }
             $amount = $donation['amount'];
             $campaign_id = $donation['campaign_id'];
             $status = $donation['status'];
@@ -120,11 +125,12 @@ if ($payment_filter) {
 }
 
 if ($search) {
-    $where_conditions[] = "(d.donor_name LIKE ? OR d.donor_email LIKE ? OR c.title LIKE ? OR d.transaction_id LIKE ?)";
+    $where_conditions[] = "(d.donor_name LIKE ? OR d.donor_email LIKE ? OR c.title LIKE ? OR d.transaction_id LIKE ? OR d.id = ?)";
     $params[] = "%$search%";
     $params[] = "%$search%";
     $params[] = "%$search%";
     $params[] = "%$search%";
+    $params[] = ctype_digit(ltrim($search, '#')) ? (int) ltrim($search, '#') : 0;
 }
 
 $where_sql = $where_conditions ? "WHERE " . implode(" AND ", $where_conditions) : "";

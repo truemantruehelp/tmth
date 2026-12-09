@@ -2,11 +2,12 @@
 // application.php - Simple Donation Application Form
 require_once 'includes/config.php';
 
-// Enable error reporting for debugging (remove in production)
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
+require_once __DIR__ . '/includes/application_cases.php';
+header('Cache-Control: private, no-store');
+$_SESSION['tmth_application_form'] ??= bin2hex(random_bytes(32));
 
-$successMessage = '';
+$successMessage = (string) ($_SESSION['tmth_application_success'] ?? '');
+unset($_SESSION['tmth_application_success']);
 $errorMessage = '';
 $uploadErrors = [];
 
@@ -21,12 +22,16 @@ try {
 
 // Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($_SESSION['tmth_application_form'], (string) ($_POST['application_form'] ?? ''))) {
+        http_response_code(409);
+        exit('This form was already sent or expired. Reload the application form or use your tracking code.');
+    }
     // Get form data
     $name = isset($_POST['name']) ? trim($_POST['name']) : '';
     $age = isset($_POST['age']) ? trim($_POST['age']) : '';
     $address = isset($_POST['address']) ? trim($_POST['address']) : '';
     $ref_name = isset($_POST['ref_name']) ? trim($_POST['ref_name']) : '';
-    $mobile = isset($_POST['mobile']) ? trim($_POST['mobile']) : '';
+    $mobile = isset($_POST['mobile']) ? tmthCasePhone(trim($_POST['mobile'])) : '';
     $fund_purpose = isset($_POST['fund_purpose']) ? trim($_POST['fund_purpose']) : '';
     $story = isset($_POST['story']) ? trim($_POST['story']) : '';
     $urgent = isset($_POST['urgent']) ? 1 : 0;
@@ -39,54 +44,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         // Handle file uploads (optional)
         $uploads = [];
-        $uploadDir = 'assets/images/application/';
-        
-        // Create directory if it doesn't exist
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0755, true);
-        }
-        
-        // File upload handling
-        $fileFields = [
-            'id_card' => 'National ID Card',
-            'photo' => 'Recent Photo',
-            'proof' => 'Medical/Other Proof'
+        $mimeTypes = [
+            'jpg' => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png' => ['image/png'],
+            'pdf' => ['application/pdf'],
+            'doc' => ['application/msword', 'application/x-ole-storage', 'application/CDFV2'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
         ];
-        
+
+        $fileFields = ['id_card' => 'National ID Card', 'photo' => 'Recent Photo', 'proof' => 'Medical/Other Proof'];
         foreach ($fileFields as $field => $fieldName) {
-            if (isset($_FILES[$field]) && $_FILES[$field]['error'] === UPLOAD_ERR_OK) {
-                $fileName = $_FILES[$field]['name'];
-                $fileTmp = $_FILES[$field]['tmp_name'];
-                $fileSize = $_FILES[$field]['size'];
-                $fileExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-                
-                // Allowed file types
-                $allowedTypes = ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx'];
-                
-                // Check file type
-                if (!in_array($fileExt, $allowedTypes)) {
-                    $uploadErrors[] = "$fieldName must be JPG, PNG, PDF, or DOC format.";
-                    continue;
+            $file = $_FILES[$field] ?? [];
+            $uploadError = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+            if ($uploadError === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+            if ($uploadError !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name']) ||
+                $file['size'] < 1 || $file['size'] > 5 * 1024 * 1024) {
+                $uploadErrors[] = "$fieldName could not be uploaded. Maximum 5 MB.";
+                continue;
+            }
+            $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+            if (!in_array($mime, $mimeTypes[$extension] ?? [], true)) {
+                $uploadErrors[] = "$fieldName must be a valid JPEG, PNG, PDF, DOC or DOCX file.";
+                continue;
+            }
+            try {
+                $directory = tmthCaseDocumentDirectory();
+                $filename = bin2hex(random_bytes(16)) . '.' . $extension;
+                if (!move_uploaded_file($file['tmp_name'], $directory . '/' . $filename)) {
+                    throw new RuntimeException('Upload failed.');
                 }
-                
-                // Check file size (max 5MB)
-                if ($fileSize > 5 * 1024 * 1024) {
-                    $uploadErrors[] = "$fieldName is too large. Maximum 5MB.";
-                    continue;
-                }
-                
-                // Generate unique filename
-                $newFileName = time() . '_' . preg_replace('/[^0-9]/', '', $mobile) . '_' . $field . '.' . $fileExt;
-                $uploadPath = $uploadDir . $newFileName;
-                
-                if (move_uploaded_file($fileTmp, $uploadPath)) {
-                    $uploads[$field] = $newFileName;
-                } else {
-                    $uploadErrors[] = "Failed to upload $fieldName.";
-                }
+                chmod($directory . '/' . $filename, 0640);
+                $uploads[$field] = $filename;
+            } catch (RuntimeException $exception) {
+                $uploadErrors[] = "Failed to save $fieldName. Please try again.";
             }
         }
-        
+
         // If no upload errors, save to database
         if (empty($uploadErrors)) {
             try {
@@ -113,20 +110,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->beginTransaction();
                 if ($stmt->execute()) {
                     $applicationId = (int) $pdo->lastInsertId();
-                    $trackingCode = 'TMTH-' . strtoupper(bin2hex(random_bytes(16)));
-                    $tracking = $pdo->prepare(
-                        'INSERT INTO tmth_application_tracking (application_id, token_hash, public_status)
-                         VALUES (?, ?, ?)'
-                    );
-                    $tracking->execute([$applicationId, hash('sha256', $trackingCode), 'received']);
+                    $trackingCode = tmthCaseIssueTracking($pdo, $applicationId, 'received');
+                    tmthCaseEvent($pdo, $applicationId, 'submitted', null, 'received');
                     $pdo->commit();
 
-                    $trackingUrl = htmlspecialchars(rtrim((string) SITE_URL, '/') . '/track_application.php', ENT_QUOTES, 'UTF-8');
+                    $trackingUrl = htmlspecialchars('track_application.php', ENT_QUOTES, 'UTF-8');
                     $successMessage = '✅ Application submitted successfully! We will call you within 5 working days.<br>'
                         . '<strong>Save this private tracking code now: <code>' . htmlspecialchars($trackingCode, ENT_QUOTES, 'UTF-8') . '</code></strong><br>'
                         . '<a href="' . $trackingUrl . '">Check your application status</a>';
-                    // Clear form
-                    $_POST = [];
+                    $_SESSION['tmth_application_success'] = $successMessage;
+                    unset($_SESSION['tmth_application_form']);
+                    header('Location: application.php', true, 303);
+                    exit;
                 } else {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();
@@ -140,6 +135,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $errorMessage = 'The application could not be saved. Please try again.';
                 error_log("Application Error: " . get_class($e));
+            }
+        }
+        foreach ($uploads as $filename) {
+            $file = tmthCaseDocumentPath($filename);
+            if ($file !== null) {
+                unlink($file);
             }
         }
     }
@@ -235,6 +236,7 @@ include 'includes/header.php';
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body p-3">
             <form method="POST" action="" enctype="multipart/form-data" id="applicationForm">
+                <input type="hidden" name="application_form" value="<?= htmlspecialchars($_SESSION['tmth_application_form'], ENT_QUOTES, 'UTF-8') ?>">
                 
                 <!-- Basic Information -->
                 <div class="mb-4">

@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $query = $pdo->prepare(
-                'SELECT public_status, status_updated_at
+                'SELECT application_id, public_status, status_updated_at
                  FROM tmth_application_tracking
                  WHERE token_hash = ?
                  LIMIT 1'
@@ -47,11 +47,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $result = [
                     'label' => $statusLabels[$row['public_status']],
                     'updated_at' => (string) $row['status_updated_at'],
+                    'events' => [],
+                    'feedback' => [],
                 ];
+                if (($_POST['action'] ?? '') === 'feedback') {
+                    $feedback = trim((string) ($_POST['feedback'] ?? ''));
+                    $pdo->beginTransaction();
+                    $lock = $pdo->prepare('SELECT id FROM applications WHERE id = ? FOR UPDATE');
+                    $lock->execute([$row['application_id']]);
+                    $limited = $pdo->prepare(
+                        'SELECT COUNT(*) FROM tmth_application_feedback WHERE application_id = ?
+                         AND submitted_at >= UTC_TIMESTAMP() - INTERVAL 1 DAY'
+                    );
+                    $limited->execute([$row['application_id']]);
+                    if (!$lock->fetchColumn() || (int) $limited->fetchColumn() >= 3) {
+                        $message = 'You can send up to three follow-ups per day. For urgent matters, contact TMTH directly.';
+                    } elseif (preg_match('/\A.{1,1000}\z/us', $feedback) !== 1) {
+                        $message = 'Enter a message of up to 1,000 characters.';
+                    } else {
+                        $save = $pdo->prepare(
+                            'INSERT INTO tmth_application_feedback (application_id, message, submitted_at, updated_at)
+                             VALUES (?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())'
+                        );
+                        $save->execute([$row['application_id'], $feedback]);
+                        $message = 'Your private follow-up was sent to TMTH.';
+                        $feedbackSent = true;
+                    }
+                    $pdo->commit();
+                }
+                $feedbackQuery = $pdo->prepare(
+                    'SELECT id, status, response, submitted_at FROM tmth_application_feedback
+                     WHERE application_id = ? ORDER BY id DESC LIMIT 15'
+                );
+                $feedbackQuery->execute([$row['application_id']]);
+                $result['feedback'] = $feedbackQuery->fetchAll(PDO::FETCH_ASSOC);
+                $history = $pdo->prepare(
+                    "SELECT public_status, created_at FROM tmth_application_events
+                     WHERE application_id = ? AND public_status IS NOT NULL
+                     ORDER BY id DESC LIMIT 30"
+                );
+                $history->execute([$row['application_id']]);
+                $result['events'] = $history->fetchAll(PDO::FETCH_ASSOC);
             } else {
                 $message = 'We could not find a matching tracking code. Check the code and try again. / ট্র্যাকিং কোডটি মিলছে না। কোডটি দেখে আবার চেষ্টা করুন।';
             }
         } catch (PDOException $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $result = null;
             error_log('TMTH application tracking lookup unavailable');
             $message = 'Status checking is temporarily unavailable. Please contact TMTH. / আবেদনের অবস্থা দেখা যাচ্ছে না। TMTH-এর সঙ্গে যোগাযোগ করুন।';
         }
@@ -70,7 +114,7 @@ include __DIR__ . '/includes/header.php';
     </div>
 
     <?php if ($message !== ''): ?>
-        <div class="alert alert-warning" role="alert"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div>
+        <div class="alert <?= !empty($feedbackSent) ? 'alert-success' : 'alert-warning' ?>" role="alert"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></div>
     <?php endif; ?>
 
     <form method="post" class="card card-body shadow-sm mb-4" autocomplete="off">
@@ -92,8 +136,40 @@ include __DIR__ . '/includes/header.php';
                 <p class="small text-muted mb-0">Last updated · সর্বশেষ হালনাগাদ:
                     <time datetime="<?= htmlspecialchars($result['updated_at'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($result['updated_at'], ENT_QUOTES, 'UTF-8') ?> UTC</time>
                 </p>
+                <?php if ($result['events']): ?>
+                    <h3 class="h6 mt-3">Application timeline · আবেদনের অগ্রগতি</h3>
+                    <ul class="small">
+                    <?php foreach ($result['events'] as $event): $labels = $statusLabels[$event['public_status']] ?? null; if (!$labels) continue; ?>
+                        <li><?= htmlspecialchars($labels[0], ENT_QUOTES, 'UTF-8') ?> · <span lang="bn"><?= htmlspecialchars($labels[1], ENT_QUOTES, 'UTF-8') ?></span>
+                            · <?= htmlspecialchars($event['created_at'], ENT_QUOTES, 'UTF-8') ?> UTC</li>
+                    <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
                 <p class="small text-muted mt-3 mb-0">For help, contact TMTH using the contact details on this website. / সহায়তার জন্য ওয়েবসাইটে দেওয়া যোগাযোগের তথ্য ব্যবহার করুন।</p>
             </div>
+        </section>
+        <section class="card card-body mt-3">
+            <h2 class="h5">Private follow-up · ব্যক্তিগত অনুসরণ</h2>
+            <p class="small">Ask about this application or report a concern. Avoid phone numbers, ID numbers, and confidential medical details.</p>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="tracking_code" value="<?= htmlspecialchars($trackingCode, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="feedback">
+                <label class="form-label" for="application_feedback">Message · বার্তা</label>
+                <textarea class="form-control mb-2" id="application_feedback" name="feedback" maxlength="1000" required></textarea>
+                <button class="btn btn-outline-primary">Send privately · গোপনে পাঠান</button>
+            </form>
+            <?php if ($result['feedback']): ?>
+                <h3 class="h6 mt-3">Follow-up status</h3>
+                <ul class="mb-0 small">
+                <?php foreach ($result['feedback'] as $feedback): ?>
+                    <li>#<?= (int) $feedback['id'] ?> · <?= htmlspecialchars(ucfirst($feedback['status']), ENT_QUOTES, 'UTF-8') ?>
+                        <?php if (!empty($feedback['response'])): ?>
+                            <p class="mb-2"><?= nl2br(htmlspecialchars($feedback['response'], ENT_QUOTES, 'UTF-8')) ?></p>
+                        <?php endif; ?></li>
+                <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
 </main>
