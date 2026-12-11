@@ -12,6 +12,7 @@ $medicines = [
     'Paracetamol 500 mg tablet (Napa)',
     'Paracetamol 665 mg extended-release tablet (Ace XR)',
 ];
+$medicines = array_values(array_unique(array_merge($medicines, $doctorMedicines ?? [])));
 ?>
 <fieldset data-gp-entry="prescription" hidden>
     <legend>Add a medicine</legend>
@@ -30,11 +31,6 @@ $medicines = [
             <input type="text" maxlength="150" autocomplete="off" data-gp-part="<?= programEscape($part) ?>"
                    <?= in_array($part, ['Quantity', 'Additional instructions'], true) ? 'data-gp-optional' : '' ?>>
         </label>
-    <?php endforeach; ?>
-    <?php foreach ($doctorMedicines ?? [] as $medicine): ?>
-        <datalist id="gp-medicines">
-            <option value="<?= programEscape($medicine) ?>"></option>
-        </datalist>
     <?php endforeach; ?>
     <button type="button" data-gp-save-medicine>Save name to my medicine list</button>
     <p data-gp-medicine-feedback role="status" aria-live="polite"></p>
