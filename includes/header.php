@@ -2043,7 +2043,7 @@ $is_homepage = (basename($_SERVER['PHP_SELF']) == 'index.php');
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js" defer></script>
   <script src="https://unpkg.com/aos@2.3.1/dist/aos.js" defer></script>
   
-<link rel="stylesheet" href="<?php echo SITE_URL; ?>/assets/css/site-shell.css?v=20261205">
+<link rel="stylesheet" href="/assets/css/site-shell.css?v=20261211">
 </head>
 <body>
     <?php include __DIR__ . '/site_nav.php'; ?>

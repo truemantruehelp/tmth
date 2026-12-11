@@ -1,5 +1,6 @@
 <?php
-$tmthNavBase = defined('SITE_URL') ? rtrim((string) SITE_URL, '/') : '';
+// Public navigation uses same-origin root paths, independent of SITE_URL config.
+$tmthNavBase = '';
 $tmthNavUrl = static function (string $path) use ($tmthNavBase): string {
     return htmlspecialchars($tmthNavBase . '/' . ltrim($path, '/'), ENT_QUOTES, 'UTF-8');
 };
