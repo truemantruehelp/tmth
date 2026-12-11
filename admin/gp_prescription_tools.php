@@ -12,6 +12,11 @@ function gpPrescriptionToolsReply(int $status, array $payload): void
     exit;
 }
 
+function gpPrescriptionTextLength(string $value): int
+{
+    return function_exists('mb_strlen') ? mb_strlen($value, 'UTF-8') : strlen($value);
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     gpPrescriptionToolsReply(405, ['ok' => false, 'error' => 'POST required.']);
 }
@@ -44,7 +49,7 @@ try {
     if ($action === 'save_template') {
         $name = trim((string) ($body['name'] ?? ''));
         $content = trim((string) ($body['content'] ?? ''));
-        if ($name === '' || strlen($name) > 100 || $content === '' || strlen($content) > 4000) {
+        if ($name === '' || gpPrescriptionTextLength($name) > 100 || $content === '' || gpPrescriptionTextLength($content) > 4000) {
             gpPrescriptionToolsReply(422, ['ok' => false, 'error' => 'Enter a template name and prescription text within the allowed lengths.']);
         }
         $save = $pdo->prepare('INSERT INTO tmth_gp_prescription_templates (doctor_id, name, content)
@@ -67,7 +72,7 @@ try {
 
     if ($action === 'save_medicine') {
         $medicine = preg_replace('/\s+/u', ' ', trim((string) ($body['medicine'] ?? '')));
-        if (!is_string($medicine) || $medicine === '' || strlen($medicine) > 200 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $medicine)) {
+        if (!is_string($medicine) || $medicine === '' || gpPrescriptionTextLength($medicine) > 200 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $medicine)) {
             gpPrescriptionToolsReply(422, ['ok' => false, 'error' => 'Enter a medicine name, strength and form (up to 200 characters).']);
         }
         $save = $pdo->prepare('INSERT INTO tmth_gp_doctor_medicines (doctor_id, medicine)
