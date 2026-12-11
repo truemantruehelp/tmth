@@ -166,18 +166,22 @@ include 'includes/header.php';
                     <article class="home-card">
                         <?php
                         [$cover, $illustration] = tmthCampaignCover($campaign);
-                        $featuredCover = match ((int) $campaign['id']) {
-                            9 => 'medicine',
-                            5 => 'books',
+                        $campaignId = (int) $campaign['id'];
+                        $featuredCover = match ($campaignId) {
+                            9 => 'assets/images/home-causes/medicine.webp',
+                            5 => 'assets/images/home-causes/books.webp',
+                            13 => 'assets/images/campaign-fallbacks/water.webp',
+                            14 => 'assets/images/campaign-fallbacks/sewing.webp',
+                            15 => 'assets/images/campaign-fallbacks/livelihood.webp',
                             default => preg_match('/environment|পরিবেশ/iu', (string) ($campaign['category_name'] ?? ''))
-                                ? 'environment' : null,
+                                ? 'assets/images/home-causes/environment.webp' : null,
                         };
-                        if ($featuredCover !== null) {
-                            $featuredPath = 'assets/images/home-causes/' . $featuredCover . '.webp';
-                            if (is_file(__DIR__ . '/' . $featuredPath)) {
-                                $cover = $featuredPath;
-                                $illustration = true;
-                            }
+                        $forceFeaturedImage = in_array($campaignId, [5, 9], true);
+                        if ($featuredCover !== null
+                            && ($illustration || $forceFeaturedImage)
+                            && is_file(__DIR__ . '/' . $featuredCover)) {
+                            $cover = $featuredCover;
+                            $illustration = true;
                         }
                         ?>
                         <img src="<?= programEscape($cover) ?>" alt="" loading="lazy" decoding="async">
