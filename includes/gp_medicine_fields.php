@@ -31,6 +31,37 @@ $medicines = [
                    <?= in_array($part, ['Quantity', 'Additional instructions'], true) ? 'data-gp-optional' : '' ?>>
         </label>
     <?php endforeach; ?>
-    <button type="button" data-gp-add>Add medicine to prescription</button>
+    <?php foreach ($doctorMedicines ?? [] as $medicine): ?>
+        <datalist id="gp-medicines">
+            <option value="<?= programEscape($medicine) ?>"></option>
+        </datalist>
+    <?php endforeach; ?>
+    <button type="button" data-gp-save-medicine>Save name to my medicine list</button>
+    <p data-gp-medicine-feedback role="status" aria-live="polite"></p>
+
+    <section class="gp-prescription-tools" data-gp-prescription-tools
+             data-token="<?= programEscape($prescriptionToolsToken ?? '') ?>">
+        <h3>My prescription templates</h3>
+        <p>Templates are private to your doctor account. Do not include patient-identifying details. Check each medicine and instruction before issuing.</p>
+        <label>Saved templates
+            <select data-gp-template-select>
+                <option value="">Choose a template</option>
+                <?php foreach ($prescriptionTemplates ?? [] as $template): ?>
+                    <option value="<?= (int) $template['id'] ?>"
+                            data-name="<?= programEscape($template['name']) ?>"
+                            data-content="<?= programEscape($template['content']) ?>"><?= programEscape($template['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <div class="gp-template-actions">
+            <button type="button" data-gp-template-use>Use selected template</button>
+            <button type="button" data-gp-template-delete>Delete selected template</button>
+        </div>
+        <label>Template name
+            <input type="text" maxlength="100" autocomplete="off" data-gp-template-name>
+        </label>
+        <button type="button" data-gp-template-save>Save current prescription as template</button>
+        <p data-gp-template-feedback role="status" aria-live="polite"></p>
+    </section>
     <p role="status" data-gp-feedback></p>
 </fieldset>
