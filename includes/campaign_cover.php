@@ -24,15 +24,15 @@ function tmthCampaignCover(array $campaign): array
 function tmthCampaignIllustration(array $campaign): string
 {
     $specific = match ((int) ($campaign['id'] ?? 0)) {
-        9 => 'medicine',
-        5 => 'books',
+        9 => 'assets/images/home-causes/medicine.webp',
+        5 => 'assets/images/home-causes/books.webp',
+        13 => 'assets/images/campaign-fallbacks/water.webp',
+        14 => 'assets/images/campaign-fallbacks/sewing.webp',
+        15 => 'assets/images/campaign-fallbacks/livelihood.webp',
         default => null,
     };
-    if ($specific !== null) {
-        $candidate = 'assets/images/home-causes/' . $specific . '.webp';
-        if (is_file(dirname(__DIR__) . '/' . $candidate)) {
-            return $candidate;
-        }
+    if ($specific !== null && is_file(dirname(__DIR__) . '/' . $specific)) {
+        return $specific;
     }
 
     $subjects = [
