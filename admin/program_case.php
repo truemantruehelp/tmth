@@ -37,6 +37,23 @@ try {
         $profile->execute([$doctorId]);
         $doctorProfile = $profile->fetch(PDO::FETCH_ASSOC) ?: null;
         gpAudit($pdo, $doctorId, 'consultation_view', $id);
+        $prescriptionTemplates = [];
+        $doctorMedicines = [];
+        $prescriptionToolsToken = '';
+        if ($doctorProfile) {
+            $templateQuery = $pdo->prepare('SELECT id, name, content FROM tmth_gp_prescription_templates
+                WHERE doctor_id = ? ORDER BY name');
+            $templateQuery->execute([$doctorId]);
+            $prescriptionTemplates = $templateQuery->fetchAll(PDO::FETCH_ASSOC);
+
+            $medicineQuery = $pdo->prepare('SELECT medicine FROM tmth_gp_doctor_medicines
+                WHERE doctor_id = ? ORDER BY medicine');
+            $medicineQuery->execute([$doctorId]);
+            $doctorMedicines = $medicineQuery->fetchAll(PDO::FETCH_COLUMN);
+
+            $_SESSION['gp_prescription_tools_token'] ??= bin2hex(random_bytes(32));
+            $prescriptionToolsToken = $_SESSION['gp_prescription_tools_token'];
+        }
     }
 
     $patient = null;
@@ -345,6 +362,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <?php if ($gp): ?>
     <script src="../assets/js/gp-patient.js?v=2" defer></script>
     <script src="../assets/js/gp-entry.js" defer></script>
+    <?php if ($doctorProfile): ?><script src="../assets/js/gp-prescription-tools.js?v=1" defer></script><?php endif; ?>
 <?php endif; ?>
 </main>
 </body>

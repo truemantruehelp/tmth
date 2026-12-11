@@ -12,7 +12,7 @@ $staffUrl = static function (string $path) use ($staffSiteDirectory): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= programEscape($pageTitle) ?> | TMTH staff</title>
-    <link rel="stylesheet" href="<?= $staffUrl('assets/css/program-staff.css?v=gp3') ?>">
+    <link rel="stylesheet" href="<?= $staffUrl('assets/css/program-staff.css?v=gp4') ?>">
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>

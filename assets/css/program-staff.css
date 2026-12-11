@@ -97,3 +97,19 @@ dd { margin: 0 0 .7rem; overflow-wrap: anywhere; }
 .prescription-email { margin-top: 2rem; }
 .prescription-email .email-consent { display: flex; align-items: center; gap: .6rem; }
 .prescription-email input[type="checkbox"] { min-height: auto; }
+
+.gp-prescription-tools {
+    display: grid;
+    gap: .75rem;
+    margin-block: 1.25rem;
+    padding: 1rem;
+    border: 1px solid #b9d5cc;
+    border-radius: .75rem;
+    background: #f1f8f5;
+}
+.gp-prescription-tools h3,
+.gp-prescription-tools p { margin: 0; }
+.gp-template-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.gp-template-actions button { justify-self: start; }
+[data-gp-template-feedback].error,
+[data-gp-medicine-feedback].error { color: #9b1c1c; }
