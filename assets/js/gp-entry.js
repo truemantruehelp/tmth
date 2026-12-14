@@ -186,7 +186,7 @@ document.querySelectorAll('[data-gp-entry="history"]').forEach(history => {
         meds.after(picker);
         picker.addEventListener('change', () => {
             const input = form.querySelector('[list="gp-medicines"]');
-            if (picker.value && (!input.value || input.value === picker.value ||
+            if (picker.value && picker.value !== input.value && (![...meds.closest('fieldset').querySelectorAll('[data-gp-part]')].some(part => part.value.trim()) ||
                 window.confirm('Replace the medicine and clear its previous directions?'))) {
                 const group = meds.closest('fieldset');
                 group.querySelector('[data-rx-clear]').click();
@@ -207,6 +207,15 @@ document.querySelectorAll('[data-gp-entry="history"]').forEach(history => {
         const single = ['allergies','current_medicines'].includes(name);
         shortcuts(target.closest('label'), items, text => {
             if (single && target.value.trim() && !confirm('Replace the current entry?')) return;
+            if (!single) {
+                const start = target.value.split('\n').findIndex(line => line.startsWith(text + ':'));
+                if (start >= 0) {
+                    const end = target.value.split('\n').slice(0,start+1).join('\n').length;
+                    target.focus();
+                    target.setSelectionRange(end,end);
+                    return;
+                }
+            }
             const entry = single ? text : (target.value.trimEnd() ? target.value.trimEnd() + '\n' : '') + text + ': ';
             if (entry.length <= target.maxLength) {
                 target.value = entry;
@@ -353,4 +362,161 @@ function consultationLibrary(anchor, form) {
 }
 document.querySelectorAll('[data-gp-entry="history"]').forEach(anchor => {
     consultationLibrary(anchor, anchor.closest('form'));
+});
+
+function visitAge(value, now) {
+    if (!value) return '';
+    const [year, month, day] = value.split('-').map(Number);
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const born = Date.UTC(year, month - 1, day);
+    if (born > today) return 'Check date of birth — future date';
+    const months = (now.getFullYear() - year) * 12 + now.getMonth() + 1 - month - Number(now.getDate() < day);
+    const count = months >= 24 ? Math.floor(months / 12) : months >= 1 ? months : (today - born) / 86400000;
+    const unit = months >= 24 ? 'year' : months >= 1 ? 'month' : 'day';
+    return 'Age · ' + count + ' ' + unit + (count === 1 ? '' : 's');
+}
+
+document.querySelectorAll('form.workflow-form').forEach(form => {
+    const field = name => form.elements.namedItem(name);
+    const history = form.querySelector('[data-gp-entry="history"]');
+    if (!history || !field('assessment')) return;
+    form.classList.add('gp-visit');
+    const top = document.createElement('div');
+    top.className = 'gp-guide';
+    top.innerHTML = `
+    <style>
+    form.gp-visit{max-width:60rem;margin-inline:auto;gap:1rem;padding:clamp(12px,2vw,26px);border:1px solid #cee0df;border-radius:20px;background:#fff;box-shadow:0 8px 32px #0b3d450b}
+    .gp-visit .gp-guide{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px;border-radius:14px;background:linear-gradient(115deg,#103748,#09685d);color:white}
+    .gp-guide div{flex:1 1 200px}
+    .gp-guide strong{font-size:1.12rem}
+    .gp-guide progress{display:block;margin-top:9px;width:100%;height:8px;accent-color:#53e1bf}
+    .gp-guide button{background:white;color:#104f48;border:0;border-radius:9px}
+    .gp-visit h3.gp-step{display:flex;align-items:center;gap:12px;margin:14px 0 0;color:#123f48;border-top:1px solid #d8e7e6;padding-top:20px;font-size:1.2rem}
+    .gp-step span{background:#dcf4ed;color:#05614e;padding:6px 10px;font-size:.9rem;border-radius:8px}
+    .gp-visit label{font-weight:600;color:#21434a}
+    .gp-visit :is(input:not([type=checkbox]),textarea,select){box-sizing:border-box;min-width:0;max-width:100%;border:1px solid #91afa9;border-radius:9px;padding:11px;font:400 1rem/1.5 system-ui;background:#fcfefe;color:#172b36}
+    .gp-visit :focus-visible{outline:3px solid #128478;outline-offset:3px}
+    .gp-visit small.gp-note{color:#326259;font-size:.88rem;font-weight:500}
+    .gp-visit .gp-lookup{display:flex;gap:8px;flex-wrap:wrap}
+    .gp-lookup input{flex:1 1 16rem}
+    .gp-visit .visit-library{margin:0}
+    .gp-visit .visit-card{width:100%}
+    .gp-visit .gp-create-id{padding:12px;background:#f0f7f7;border-radius:10px}
+    .gp-visit .gp-create-id input{flex:none}
+    .gp-visit [readonly]{background:#ecf2f2}
+    .gp-visit [data-gp-feedback]{overflow-wrap:anywhere}
+    .gp-visit textarea{resize:vertical}
+    </style>
+    <div><strong></strong><progress aria-label="Required fields completed"></progress></div>
+    <button type="button">Next missing field ↓</button>`;
+    form.prepend(top);
+    const bar = top.querySelector('progress');
+    const next = top.querySelector('button');
+    const rx = field('prescription');
+    const review = field('prescription_reviewed');
+    function update() {
+        const items = [...form.querySelectorAll('[required]')];
+        if (rx?.value.trim() && review) items.push(review);
+        const missing = items.filter(el => el.type === 'checkbox' ? !el.checked : !el.value.trim() || !el.validity.valid);
+        bar.max = items.length;
+        bar.value = items.length - missing.length;
+        top.querySelector('strong').textContent = bar.value + ' of ' + bar.max + ' required fields complete';
+        next.hidden = !missing.length;
+        return missing[0];
+    }
+    next.onclick = () => update()?.focus();
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    update();
+
+    let step = 0;
+    function heading(anchor, title) {
+        if (!anchor) return;
+        const h = document.createElement('h3');
+        h.className = 'gp-step';
+        const number = document.createElement('span');
+        number.textContent = String(++step).padStart(2,'0');
+        h.append(number, title);
+        anchor.before(h);
+    }
+    heading(form.querySelector('.gp-id-panel, .gp-create-id'), 'Identity & consent');
+    heading(field('allergies')?.closest('label'), 'Allergies & current medicines');
+    heading(field('patient_name')?.closest('label'), 'Patient details');
+    heading(form.querySelector('.visit-library') || history, 'Symptoms & history');
+    heading(field('assessment').closest('label'), 'Assessment & plan');
+    heading(form.querySelector('[data-gp-entry="prescription"]'), 'Prescription');
+    heading(field('follow_up')?.closest('label'), 'Follow-up & review');
+
+    function note(after) {
+        const el = document.createElement('small');
+        el.className = 'gp-note';
+        after.after(el);
+        return el;
+    }
+    for (const name of ['birth_date','follow_up']) {
+        const input = field(name);
+        if (!input) continue;
+        const info = note(input);
+        const refresh = () => {
+            if (!input.value) { info.textContent = ''; return; }
+            info.textContent = name === 'birth_date' ? visitAge(input.value, new Date()) :
+                new Date(input.value + 'T12:00:00').toLocaleDateString('en-GB', {dateStyle:'full'});
+        };
+        input.addEventListener('input', refresh);
+        refresh();
+    }
+    form.querySelectorAll('textarea[name]').forEach(area => {
+        const count = note(area);
+        const refresh = () => {
+            count.textContent = area.value.length + ' / ' + area.maxLength;
+            if (area !== rx) {
+                area.style.height = 'auto';
+                area.style.height = Math.min(area.scrollHeight + 4, 450) + 'px';
+            }
+        };
+        area.addEventListener('input', refresh);
+        refresh();
+    });
+    const meds = field('current_medicines');
+    if (meds && form.querySelector('#gp-medicines')) {
+        const row = document.createElement('div');
+        row.className = 'gp-lookup';
+        row.innerHTML = '<input list="gp-medicines" autocomplete="off" maxlength="200" placeholder="Find a current medicine by name" aria-label="Current medicine to add"><button type="button" class="rx-secondary">Add to current medicines</button>';
+        meds.closest('label').before(row);
+        const input = row.querySelector('input');
+        const feedback = note(row);
+        function append() {
+            const value = input.value.trim();
+            if (!value) { input.focus(); return; }
+            const old = meds.value.trimEnd();
+            if (old.split('\n').some(line => line.trim().toLowerCase() === value.toLowerCase())) {
+                feedback.textContent = 'Already listed. Edit the existing entry or clear the search.';
+                input.focus();
+                return;
+            }
+            const replace = /^(none reported|unknown)$/i.test(old.trim());
+            if (replace && !confirm('Replace the current medicine status with this medicine?')) return;
+            const result = old && !replace ? old + '\n' + value : value;
+            if (result.length > meds.maxLength) {
+                feedback.textContent = 'Shorten the current medicines list before adding another.';
+                return;
+            }
+            meds.value = result;
+            meds.dispatchEvent(new Event('input', {bubbles:true}));
+            input.value = '';
+            feedback.textContent = 'Added to current medicines.';
+            input.focus();
+        }
+        row.querySelector('button').onclick = append;
+        input.oninput = () => { feedback.textContent = ''; };
+        input.onkeydown = event => {
+            if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); }
+        };
+        form.addEventListener('submit', event => {
+            if (event.defaultPrevented || !input.value.trim()) return;
+            event.preventDefault();
+            feedback.textContent = 'Add or clear this current medicine before saving.';
+            input.focus();
+        });
+    }
 });
