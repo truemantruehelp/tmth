@@ -190,6 +190,10 @@ try {
                 );
                 $stmt->execute([$id, $_SESSION['user_id'], $decision, $data['batch'], $data['notes'], $submissionKey]);
             }
+            if ($gp && $data['prescription'] !== null && filter_input(INPUT_POST, 'next') === 'share') {
+                header('Location: program_prescription.php?id=' . $encounterId, true, 303);
+                exit;
+            }
             $_SESSION['tmth_case_saved'] = $id;
             header('Location: program_case.php?id=' . $id, true, 303);
             exit;
@@ -329,7 +333,12 @@ include __DIR__ . '/../includes/program_staff_header.php';
             If issuing a prescription, I reviewed the patient, allergies, current medicines and all medication instructions.
         </label>
     <?php endif; ?>
-    <button type="submit">Save record</button>
+    <div class="gp-template-actions">
+        <button type="submit">Save record</button>
+        <?php if ($gp && $doctorProfile): ?>
+            <button type="submit" name="next" value="share" hidden>Save &amp; open prescription</button>
+        <?php endif; ?>
+    </div>
 </form>
 <?php if (!$gp): ?>
     <p><a href="training_certificate.php?id=<?= (int) $id ?>">Issue or print training certificate</a></p>
@@ -361,8 +370,8 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <?php endif; ?>
 <?php if ($gp): ?>
     <script src="../assets/js/gp-patient.js?v=2" defer></script>
-    <script src="../assets/js/gp-entry.js" defer></script>
-    <?php if ($doctorProfile): ?><script src="../assets/js/gp-prescription-tools.js?v=1" defer></script><?php endif; ?>
+    <script src="../assets/js/gp-entry.js?v=79" defer></script>
+    <?php if ($doctorProfile): ?><script src="../assets/js/gp-prescription-tools.js?v=80" defer></script><?php endif; ?>
 <?php endif; ?>
 </main>
 </body>

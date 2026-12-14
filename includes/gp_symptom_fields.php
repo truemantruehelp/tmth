@@ -19,6 +19,10 @@ $symptoms = [
             <option value="<?= programEscape($symptom) ?>"></option>
         <?php endforeach; ?>
     </datalist>
+    <div class="rx-grid">
+        <label>Duration (optional)<input data-gp-part="Duration" data-gp-optional maxlength="60" placeholder="Time since onset"></label>
+        <label>Severity (optional)<input data-gp-part="Severity" data-gp-optional maxlength="60" placeholder="Select or type"></label>
+    </div>
     <button type="button" data-gp-add>Add symptom to history</button>
     <p role="status" data-gp-feedback></p>
 </fieldset>

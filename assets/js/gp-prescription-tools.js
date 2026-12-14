@@ -12,6 +12,19 @@ document.querySelectorAll('[data-gp-prescription-tools]').forEach((panel) => {
     const medicineInput = group.querySelector('[data-gp-part]');
     const datalist = group.querySelector('datalist#gp-medicines');
 
+    const preview = panel.querySelector('[data-rx-preview]');
+    function updatePreview() {
+        preview.textContent = templates.selectedOptions[0]?.dataset.content || '';
+        preview.hidden = !preview.textContent;
+    }
+    templates.addEventListener('change', updatePreview);
+    updatePreview();
+    group.querySelector('[data-rx-clear]').addEventListener('click', () => {
+        group.querySelectorAll('[data-gp-part]').forEach(input => { input.value = ''; });
+        group.querySelector('[data-gp-feedback]').textContent = '';
+        medicineInput.focus();
+    });
+
     async function save(payload) {
         const response = await fetch('gp_prescription_tools.php', {
             method: 'POST',
@@ -45,6 +58,7 @@ document.querySelectorAll('[data-gp-prescription-tools]').forEach((panel) => {
             return;
         }
         prescription.value = option.dataset.content;
+        prescription.dispatchEvent(new Event('input', { bubbles: true }));
         showMessage(templateFeedback, 'Template added. Review every medicine and instruction before saving.');
         prescription.focus();
     });
@@ -68,6 +82,7 @@ document.querySelectorAll('[data-gp-prescription-tools]').forEach((panel) => {
             option.dataset.name = result.name;
             option.dataset.content = result.content;
             templates.value = option.value;
+            updatePreview();
             showMessage(templateFeedback, 'Template saved to your doctor account.');
         } catch (error) {
             showMessage(templateFeedback, error.message, true);
@@ -85,6 +100,7 @@ document.querySelectorAll('[data-gp-prescription-tools]').forEach((panel) => {
             await save({ action: 'delete_template', id });
             templates.selectedOptions[0].remove();
             templates.value = '';
+            updatePreview();
             showMessage(templateFeedback, 'Template deleted.');
         } catch (error) {
             showMessage(templateFeedback, error.message, true);

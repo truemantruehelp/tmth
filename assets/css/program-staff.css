@@ -113,3 +113,20 @@ dd { margin: 0 0 .7rem; overflow-wrap: anywhere; }
 .gp-template-actions button { justify-self: start; }
 [data-gp-template-feedback].error,
 [data-gp-medicine-feedback].error { color: #9b1c1c; }
+
+[data-gp-entry] { min-width:0; margin:0; padding:1rem; border:1px solid #accfc6; border-radius:1rem; background:#f5faf9; }
+[data-gp-entry]:not([hidden]) { display:grid; gap:.85rem; }
+[data-gp-entry] legend, [data-gp-entry] summary { color:#075847; font-weight:750; }
+[data-gp-entry] legend { font-size:1.2rem; }
+[data-gp-entry] summary { cursor:pointer; padding:.65rem 0; }
+[data-gp-entry] p { margin:0; }
+[data-gp-entry] p:empty { display:none; }
+[data-gp-entry] :is(input,select),.workflow-form textarea { width:100%; min-width:0; border:1px solid #79978e; border-radius:.45rem; padding:.65rem; box-sizing:border-box; }
+.workflow-form > *,[data-gp-entry] * { min-width:0; }
+.rx-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr)); gap:.75rem; }
+.rx-shortcuts { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:-.3rem; }
+.rx-shortcuts button,.rx-secondary { border:1px solid #96c6b8; border-radius:1.4rem; background:white; color:#075847; font-size:.92rem; min-height:2.4rem; padding:.35rem .8rem; }
+.rx-shortcuts button:hover,.rx-secondary:hover { background:#d9efe9; }
+.rx-preview { white-space:pre-wrap; overflow-wrap:anywhere; padding:1rem; background:white; border-left:.25rem solid #168474; }
+[data-gp-feedback] { color:#154d60; font-weight:650; }
+.workflow-form button[hidden] { display:none; }

@@ -4,6 +4,8 @@ require_once __DIR__ . '/../includes/program_access.php';
 require_once __DIR__ . '/../includes/program_notifications.php';
 require_once __DIR__ . '/../includes/gp_clinical_safety.php';
 
+require_once __DIR__ . '/../includes/gp_prescription_pdf.php';
+header('Cache-Control: private, no-store');
 if (requireProgramAccess($pdo) !== 'gp') {
     http_response_code(403);
     exit('Doctor access is required.');
@@ -13,7 +15,7 @@ $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, ['options' => ['min_ran
 try {
     $stmt = $pdo->prepare(
         "SELECT encounter.request_id, encounter.doctor_id, encounter.patient_name, encounter.birth_date, encounter.doctor_name,
-                encounter.registration_number, encounter.prescription, encounter.created_at,
+                encounter.registration_number, encounter.prescription, encounter.created_at, encounter.follow_up,
                 safety.prescription_reviewed,
                 profile.verified_at IS NOT NULL AND profile.registration_number = encounter.registration_number AS verified
          FROM tmth_gp_encounters AS encounter
@@ -37,6 +39,8 @@ if (!$record) {
 $canEmail = (bool) $record['prescription_reviewed'] && (bool) $record['verified'];
 $emailError = '';
 $email = '';
+$pdfSent = ($_SESSION['gp_pdf_sent'] ?? null) === $id;
+if ($pdfSent) unset($_SESSION['gp_pdf_sent']);
 $deliveryCode = null;
 $_SESSION['gp_prescription_email_seed'] ??= bin2hex(random_bytes(32));
 $emailToken = hash_hmac('sha256', (string) $id, $_SESSION['gp_prescription_email_seed']);
@@ -62,14 +66,29 @@ try {
         }
         if (!$canEmail) {
             http_response_code(403);
-            exit('A verified prescriber profile and a reviewed prescription are required to send a link.');
+            exit('A verified prescriber profile and a reviewed prescription are required to share a prescription.');
         }
 
+        if (filter_input(INPUT_POST, 'action') === 'download') {
+            try {
+                $bytes = gpPrescriptionPdf($record, $id);
+                gpAudit($pdo, $doctorId, 'prescription_pdf_download', (int) $record['request_id'], $id);
+                header('Content-Type: application/pdf');
+                header('Content-Disposition: attachment; filename="TMTH-Prescription.pdf"');
+                echo $bytes;
+                exit;
+            } catch (Throwable $e) {
+                http_response_code(503);
+                exit('Could not prepare the PDF. Use the print option or contact support.');
+            }
+        }
+        $attach = filter_input(INPUT_POST, 'action') === 'pdf';
         $email = trim((string) filter_input(INPUT_POST, 'email'));
         if (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || ($attach && (!gpPdfReady() || filter_input(INPUT_POST, 'confirm_pdf') !== 'yes'))
             || filter_input(INPUT_POST, 'consent') !== 'yes') {
             http_response_code(422);
-            $emailError = 'Enter the confirmed patient email address and confirm consent.';
+            $emailError = 'Confirm the recipient address and consent for the selected delivery method.';
         } else {
             $token = bin2hex(random_bytes(32));
             $code = strtoupper(bin2hex(random_bytes(6)));
@@ -82,23 +101,43 @@ try {
                 http_response_code(403);
                 exit('The verified prescriber profile is no longer active.');
             }
-            $share = $pdo->prepare('INSERT INTO tmth_gp_prescription_shares (encounter_id, token_hash, code_hash)
-                VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash),
-                code_hash = VALUES(code_hash), sent_at = CURRENT_TIMESTAMP, attempts = 0, used_at = NULL');
-            $share->execute([$id, hash('sha256', $token), hash('sha256', $code)]);
-            $link = 'https://tmth.online/gp-prescription-access.php?token=' . $token;
-            $sent = sendTmthEmail(tmthMailConfig(), $email, 'Your TMTH prescription link',
-                "Open this link within 48 hours and enter the access code your doctor gave you separately.\n\n" . $link);
-            if ($sent) {
-                gpAudit($pdo, $doctorId, 'prescription_link_sent', (int) $record['request_id'], $id);
+            if ($attach) {
                 $pdo->commit();
-                $_SESSION['gp_prescription_email_seed'] = bin2hex(random_bytes(32));
-                $_SESSION['gp_prescription_share_code'] = ['id' => $id, 'code' => $code];
-                header('Location: program_prescription.php?id=' . $id . '#prescription-email', true, 303);
-                exit;
+                try {
+                    $bytes = gpPrescriptionPdf($record, $id);
+                    gpAudit($pdo, $doctorId, 'prescription_pdf_attempt', (int) $record['request_id'], $id);
+                    $accepted = sendTmthEmail(tmthMailConfig(), $email, 'Private document from TMTH',
+                        'Your requested document is attached. Please keep it private.', null, $bytes);
+                } catch (Throwable $e) {
+                    $accepted = false;
+                }
+                if ($accepted) {
+                    $_SESSION['gp_prescription_email_seed'] = bin2hex(random_bytes(32));
+                    $_SESSION['gp_pdf_sent'] = $id;
+                    gpAudit($pdo, $doctorId, 'prescription_pdf_sent', (int) $record['request_id'], $id);
+                    header('Location: program_prescription.php?id=' . $id . '#prescription-email', true, 303);
+                    exit;
+                }
+                $emailError = 'PDF delivery could not be confirmed. Check with the recipient before retrying.';
+            } else {
+                $share = $pdo->prepare('INSERT INTO tmth_gp_prescription_shares (encounter_id, token_hash, code_hash)
+                    VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE token_hash = VALUES(token_hash),
+                    code_hash = VALUES(code_hash), sent_at = CURRENT_TIMESTAMP, attempts = 0, used_at = NULL');
+                $share->execute([$id, hash('sha256', $token), hash('sha256', $code)]);
+                $link = 'https://tmth.online/gp-prescription-access.php?token=' . $token;
+                $sent = sendTmthEmail(tmthMailConfig(), $email, 'Your TMTH prescription link',
+                    "Open this link within 48 hours and enter the access code your doctor gave you separately.\n\n" . $link);
+                if ($sent) {
+                    gpAudit($pdo, $doctorId, 'prescription_link_sent', (int) $record['request_id'], $id);
+                    $pdo->commit();
+                    $_SESSION['gp_prescription_email_seed'] = bin2hex(random_bytes(32));
+                    $_SESSION['gp_prescription_share_code'] = ['id' => $id, 'code' => $code];
+                    header('Location: program_prescription.php?id=' . $id . '#prescription-email', true, 303);
+                    exit;
+                }
+                $pdo->rollBack();
+                $emailError = 'The mail server did not confirm sending. Check before trying again.';
             }
-            $pdo->rollBack();
-            $emailError = 'The mail server did not confirm sending. Check before trying again.';
         }
     }
 
@@ -153,9 +192,34 @@ try {
         · Use your browser’s Print command to print this prescription.</p>
     <?php if ($canEmail || $hasLink || $revoked): ?>
         <section class="screen-only prescription-email" id="prescription-email">
-            <h2>Share a secure prescription link</h2>
+            <h2>Send prescription</h2>
             <?php if ($revoked): ?><p class="notice" role="status">The previous link has been revoked.</p><?php endif; ?>
             <?php if ($canEmail): ?>
+            <?php if ($pdfSent): ?><p role="status" class="notice">The mail server accepted the PDF email.</p><?php endif; ?>
+            <?php if (gpPdfReady()): ?>
+            <form method="post">
+                <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
+                <button type="submit" name="action" value="download">Download PDF for review</button>
+            </form>
+            <details <?= $emailError && !empty($attach) ? 'open' : '' ?>>
+                <summary style="cursor:pointer;padding:1rem 0"><strong>Email a PDF attachment</strong></summary>
+                <form method="post" class="workflow-form" action="program_prescription.php?id=<?= (int) $id ?>#prescription-email">
+                    <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
+                    <input type="hidden" name="action" value="pdf">
+                    <label>Patient or authorised recipient
+                        <input type="email" name="email" autocomplete="off" maxlength="254" required
+                            value="<?= programEscape(!empty($attach) ? $email : '') ?>" placeholder="Type an email address">
+                    </label>
+                    <p class="notice">The attached PDF is unencrypted. Anyone with a copy can read it. It cannot be revoked. Use the secure link below for one-time access.</p>
+                    <label class="email-consent"><input type="checkbox" name="confirm_pdf" value="yes" required>
+                        I reviewed the PDF and verified this recipient’s address with the patient.</label>
+                    <label class="email-consent"><input type="checkbox" name="consent" value="yes" required>
+                        The patient authorised this recipient and agreed to an unencrypted PDF by email.</label>
+                    <button type="submit">Send PDF attachment</button>
+                </form>
+            </details>
+            <?php else: ?><p>PDF export is unavailable. You can print or send a secure link.</p><?php endif; ?>
+            <h3>One-time secure link</h3>
             <p>The link expires after 48 hours and can be opened once. Sending a new link replaces the previous one.</p>
             <?php if ($deliveryCode): ?>
                 <p class="notice" role="status">The mail server accepted the link. Give the verified patient this access code separately, in person or by phone: <strong><?= programEscape($deliveryCode) ?></strong></p>
@@ -164,7 +228,7 @@ try {
             <form class="workflow-form" method="post" action="program_prescription.php?id=<?= (int) $id ?>#prescription-email">
                 <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
                 <label>Patient email address
-                    <input type="email" name="email" maxlength="254" required value="<?= programEscape($email) ?>">
+                    <input type="email" name="email" maxlength="254" required value="<?= programEscape(empty($attach) ? $email : '') ?>">
                 </label>
                 <label class="email-consent">
                     <input type="checkbox" name="consent" value="yes" required>

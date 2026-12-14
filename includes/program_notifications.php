@@ -31,7 +31,7 @@ function tmthMailerAutoloadPath(): ?string
     return null;
 }
 
-function sendTmthEmail(array $config, string $recipient, string $subject, string $body, ?string $pdf = null): bool
+function sendTmthEmail(array $config, string $recipient, string $subject, string $body, ?string $pdf = null, ?string $prescriptionBytes = null): bool
 {
     $username = trim((string) ($config['smtp_username'] ?? ''));
     $password = (string) ($config['smtp_password'] ?? '');
@@ -91,6 +91,9 @@ function sendTmthEmail(array $config, string $recipient, string $subject, string
                 return false;
             }
             $mail->addAttachment($pdf, 'TMTH-Services-Guide.pdf', PHPMailer::ENCODING_BASE64, 'application/pdf');
+        }
+        if ($prescriptionBytes !== null) {
+            $mail->addStringAttachment($prescriptionBytes, 'TMTH-Prescription.pdf', PHPMailer::ENCODING_BASE64, 'application/pdf');
         }
         return $mail->send();
     } catch (Throwable $exception) {
