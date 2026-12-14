@@ -7,18 +7,82 @@ document.querySelectorAll('[data-gp-entry]').forEach((group) => {
     const feedback = group.querySelector('[data-gp-feedback]');
     const isPrescription = group.dataset.gpEntry === 'prescription';
 
+    const selected = new Map();
+    const add = group.querySelector('[data-gp-add]');
+    const key = text => text.trim().toLowerCase();
+    const buttons = [];
+    function refreshSelection() {
+        for (const button of buttons) {
+            const active = selected.has(key(button.value));
+            button.setAttribute('aria-pressed', String(active));
+            button.textContent = (active ? '✓ ' : '+ ') + button.value;
+            button.style.background = active ? '#00685e' : '';
+            button.style.color = active ? '#fff' : '';
+        }
+        add.textContent = selected.size ? 'Add selected symptoms to history' : 'Add symptom to history';
+        feedback.textContent = selected.size ? 'Selected: ' + [...selected.values()].join(', ') : '';
+    }
+    if (!isPrescription) {
+        const symptom = inputs[0];
+        const panel = document.createElement('div');
+        const more = document.createElement('details');
+        const title = document.createElement('summary');
+        title.textContent = 'More symptoms';
+        more.append(title);
+        const hint = document.createElement('p');
+        hint.textContent = 'Select multiple symptoms or type another below. Duration and severity apply to all selected symptoms. Add separately if they differ.';
+        const common = ['Fever','Cough','Headache','Fatigue','Abdominal pain','Rash'];
+        const names = [...new Set([...common, ...Array.from(symptom.list?.options || [], o => o.value)])];
+        const rows = [panel, more].map(parent => {
+            const row = document.createElement('div');
+            row.className = 'rx-shortcuts';
+            parent.append(row);
+            return row;
+        });
+        function toggle(name) {
+            const id = key(name);
+            if (selected.has(id)) selected.delete(id);
+            else selected.set(id, name);
+            refreshSelection();
+        }
+        names.forEach((name, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.value = name;
+            button.addEventListener('click', () => toggle(name));
+            rows[Number(index >= common.length)].append(button);
+            buttons.push(button);
+        });
+        symptom.closest('label').before(hint, panel, more);
+        function collectSuggestion() {
+            const match = names.find(name => key(name) === key(symptom.value));
+            if (!match) return;
+            selected.set(key(match), match);
+            symptom.value = '';
+            refreshSelection();
+        }
+        symptom.addEventListener('change', collectSuggestion);
+        symptom.addEventListener('input', event => {
+            if (!event.isComposing && (!event.inputType || event.inputType === 'insertReplacementText')) collectSuggestion();
+        });
+        refreshSelection();
+    }
+
     function addEntry() {
         const missing = inputs.find((input) => !input.hasAttribute('data-gp-optional') && !input.value.trim());
-        if (missing) {
+        if (missing && !selected.size) {
             feedback.textContent = 'Enter ' + missing.dataset.gpPart.toLowerCase() + '.';
             missing.focus();
             return;
         }
 
         const details = inputs.slice(1).filter((input) => input.value.trim());
-        const entry = [inputs[0].value.trim(), ...details.map((input) =>
+        const names = new Map(selected);
+        const typed = inputs[0].value.trim();
+        if (typed && !names.has(key(typed))) names.set(key(typed), typed);
+        const entry = [...names.values()].map(name => [name, ...details.map(input =>
             input.dataset.gpPart + ': ' + input.value.trim()
-        )].join('\n');
+        )].join('\n')).join('\n');
         const previous = target.value.trimEnd();
         const value = previous ? previous + (isPrescription ? '\n\n' : '\n') + entry : entry;
 
@@ -34,7 +98,8 @@ document.querySelectorAll('[data-gp-entry]').forEach((group) => {
         target.value = value;
         target.dispatchEvent(new Event('input', { bubbles: true }));
         inputs.forEach((input) => { input.value = ''; });
-        feedback.textContent = isPrescription ? 'Medicine added to prescription.' : 'Symptom added to history.';
+        if (!isPrescription) { selected.clear(); refreshSelection(); }
+        feedback.textContent = isPrescription ? 'Medicine added to prescription.' : names.size + ' symptom(s) added to history.';
         inputs[0].focus();
     }
 
@@ -46,7 +111,7 @@ document.querySelectorAll('[data-gp-entry]').forEach((group) => {
         }
     });
     form.addEventListener('submit', (event) => {
-        if (event.defaultPrevented || !inputs.some((input) => input.value.trim())) return;
+        if (event.defaultPrevented || (!selected.size && !inputs.some((input) => input.value.trim()))) return;
         event.preventDefault();
         feedback.textContent = isPrescription
             ? 'Add the medicine to the prescription or clear the medicine fields before saving.'
@@ -110,11 +175,6 @@ document.querySelectorAll('[data-gp-entry="history"]').forEach(history => {
         });
         anchor.after(row);
     }
-    const symptom = history.querySelector('[data-gp-part]');
-    shortcuts(symptom.closest('label'), ['Fever','Cough','Headache','Fatigue','Abdominal pain','Rash'], text => {
-        symptom.value = text;
-        history.querySelector('[data-gp-part="Duration"]').focus();
-    });
     const meds = form.querySelector('#gp-medicines');
     if (meds) {
         const picker = document.createElement('select');
