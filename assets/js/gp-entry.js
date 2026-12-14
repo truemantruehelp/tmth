@@ -520,3 +520,166 @@ document.querySelectorAll('form.workflow-form').forEach(form => {
         });
     }
 });
+
+/* Local writing aid. Only fixed vocabulary is offered, never text from another record. */
+const gpEnglishPhrases = [
+    'the patient reports', 'the patient describes', 'the patient presents with',
+    'the patient has been experiencing', 'the patient was seen for',
+    'the patient states that', 'the patient would like to discuss',
+    'patient reports', 'patient presents with', 'patient complains of',
+    'according to the patient', 'according to the caregiver', 'as reported by',
+    'a history of', 'history of present illness', 'past medical history',
+    'family history of', 'previous history of', 'associated with',
+    'accompanied by', 'aggravated by', 'relieved by', 'in relation to',
+    'for the last', 'for the past', 'over the past', 'since the last visit',
+    'at the time of', 'at the previous visit', 'in the morning',
+    'in the evening', 'during the day', 'during the night', 'on both sides',
+    'on the left side', 'on the right side', 'compared with the previous visit',
+    'on examination', 'on physical examination', 'examination findings',
+    'clinical assessment', 'working diagnosis', 'differential diagnosis',
+    'general appearance', 'blood pressure', 'heart rate', 'respiratory rate',
+    'oxygen saturation', 'body temperature', 'abdominal pain', 'joint pain',
+    'shortness of breath', 'sore throat', 'loss of appetite', 'lower back pain',
+    'duration of symptoms', 'onset of symptoms', 'severity of symptoms',
+    'reported reaction to', 'current concern', 'reason for referral',
+    'results of the', 'based on the', 'in view of', 'with respect to',
+    'discussed with the patient', 'questions about', 'further evaluation',
+    'follow-up visit', 'follow-up appointment', 'follow-up plan',
+    'at the next visit', 'review of records', 'in addition to', 'as well as',
+    'there is', 'there are', 'has been', 'have been', 'it was', 'it is',
+    'would like to', 'with a history of', 'because of', 'related to'
+];
+const gpEnglishWords = [...new Set((gpEnglishPhrases.join(' ') + ' ' + `
+    about above across after again against all almost along already also always
+    among another any anything around asked available before began between both
+    brought but can cannot change changes child children comes concerning continue
+    could currently daily days describes did different difficult does during each
+    early either end especially even every family feels first following frequently
+    from further getting given gradual gradually had happens having help here hours
+    however important information initial instead intermittent into issue keep known
+    later less longer made main many may might minutes months more most much needs
+    next normal noticed now often only other otherwise our past people person please
+    possible previously problem problems recent recently recurrent reports requested
+    same several should shows sometimes started still such than that their them then
+    these they this those through time today together twice under until usually very
+    weeks well were what when where which while will within without would years yesterday
+    abdomen abnormal activity acute additional admission advice allergies allergy
+    appetite assessment attention breathing cardiovascular caregiver chest chronic
+    comfortable complaint complaints condition concerns congestion constipation
+    consultation cough coughing dehydration development discomfort disease dizziness
+    documentation episodes evaluation examination exercise fatigue fever findings
+    frequency headache illness improvement increased infection inflammation injury
+    investigations itching laboratory location medical medication medicines mild
+    moderate movement nausea observation occasional onset patient persistent physical
+    present pressure previous progress pulse rash reaction recommendations records
+    referral regular relevant respiratory response results return review severe sleep
+    sleeping stable stomach sudden swelling symptom symptoms tenderness throat treatment
+    urinary vaccination vomiting weakness weight worsening
+`).trim().split(/\s+/))].filter(word => word.length > 2);
+
+function gpWritingMatches(value, cursor) {
+    const left = value.slice(0, cursor);
+    const part = left.match(/[a-z]+(?:-[a-z]*)?$/i)?.[0];
+    if (!part || /[a-z0-9_@-]/i.test(value[cursor] || '') ||
+        /[0-9_@-]$/.test(left.slice(0, -part.length))) return [];
+    const candidates = [];
+    const lower = left.toLowerCase();
+    for (const phrase of gpEnglishPhrases) {
+        for (let n = Math.min(phrase.length - 1, left.length); n >= Math.max(2, part.length); n--) {
+            if (/[a-z0-9_@-]/i.test(left[left.length - n - 1] || '')) continue;
+            if (!lower.endsWith(phrase.slice(0, n))) continue;
+            candidates.push({text: phrase, n});
+            break;
+        }
+    }
+    const words = gpEnglishWords.filter(word => part.length >= 2 && word.startsWith(part.toLowerCase()) && word.length > part.length)
+        .map(text => ({text, n:part.length}));
+    candidates.sort((a,b) => b.n - a.n);
+    return [...candidates.slice(0, 3), ...words, ...candidates.slice(3)].slice(0, 5).map(({text,n}) => {
+        const suffix = text.slice(n);
+        const prefix = left.slice(-n);
+        return {label:prefix + suffix, suffix};
+    });
+}
+
+document.querySelectorAll('form.gp-visit').forEach(form => {
+    const guide = form.querySelector('.gp-guide');
+    if (!guide) return;
+    const tools = document.createElement('div');
+    tools.className = 'gp-writing';
+    tools.innerHTML = `<style>
+    .gp-writing{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;font-size:.88rem;color:#305d62}
+    .gp-writing label{display:flex;align-items:center;gap:8px}
+    .gp-writing input{width:18px;height:18px;accent-color:#076657}
+    .gp-visit .gp-complete{display:flex;gap:6px;flex-wrap:wrap;background:#edf6f5;padding:9px;border-radius:10px;margin-top:-6px}
+    .gp-visit .gp-complete[hidden]{display:none}
+    .gp-visit .gp-complete button{background:white;color:#07574f;font:500 .94rem/1.4 system-ui;border:1px solid #95c8bf;border-radius:8px;padding:7px 11px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+    .gp-visit .gp-complete button:is(:hover,:focus){background:#096858;color:white}
+    </style><label><input type="checkbox" checked> English writing suggestions</label>
+    <span>Type in your notes. Alt + ↓ opens choices. Enter inserts a focused choice. Esc closes.</span>`;
+    guide.after(tools);
+    const enabled = tools.querySelector('input');
+    const selector = 'textarea[name="history"],textarea[name="assessment"],textarea[name="recommendations"],textarea[name="allergies"],.visit-editor textarea';
+    form.querySelectorAll(selector).forEach(area => {
+        const row = document.createElement('div');
+        row.className = 'gp-complete';
+        row.hidden = true;
+        row.setAttribute('role','group');
+        row.setAttribute('aria-label','English completions');
+        area.closest('label').after(row);
+        const close = () => { row.hidden = true; row.replaceChildren(); };
+        enabled.addEventListener('change', close);
+        let composing = false;
+        function show() {
+            close();
+            if (composing || !enabled.checked || document.activeElement !== area ||
+                area.selectionStart !== area.selectionEnd) return;
+            const at = area.selectionStart;
+            const matches = gpWritingMatches(area.value, at);
+            for (const match of matches) {
+                if (area.maxLength >= 0 && area.value.length + match.suffix.length > area.maxLength) continue;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = match.label;
+                button.addEventListener('mousedown', event => event.preventDefault());
+                button.onclick = () => {
+                    if (area.selectionStart !== at || area.selectionEnd !== at || !enabled.checked) return close();
+                    const space = at === area.value.length &&
+                        (area.maxLength < 0 || area.value.length + match.suffix.length < area.maxLength) ? ' ' : '';
+                    area.focus();
+                    area.setRangeText(match.suffix + space, at, at, 'end');
+                    area.dispatchEvent(new Event('input',{bubbles:true}));
+                    close();
+                };
+                row.append(button);
+            }
+            row.hidden = !row.childElementCount;
+        }
+        area.addEventListener('compositionstart', () => { composing = true; close(); });
+        area.addEventListener('compositionend', () => { composing = false; show(); });
+        area.addEventListener('input', show);
+        area.addEventListener('click', show);
+        area.addEventListener('keydown', event => {
+            if (event.isComposing || composing) return;
+            if (event.altKey && event.key === 'ArrowDown') {
+                show();
+                if (!row.hidden) { event.preventDefault(); row.firstElementChild.focus(); }
+            } else if (['Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) close();
+        });
+        row.addEventListener('keydown', event => {
+            if (event.key === 'Escape') { area.focus(); close(); }
+            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                event.preventDefault();
+                const item = event.key === 'ArrowRight' ? event.target.nextElementSibling : event.target.previousElementSibling;
+                item?.focus();
+            }
+        });
+        function leave() {
+            setTimeout(() => {
+                if (document.activeElement !== area && !row.contains(document.activeElement)) close();
+            }, 0);
+        }
+        area.addEventListener('blur', leave);
+        row.addEventListener('focusout', leave);
+    });
+});
