@@ -28,7 +28,11 @@ document.querySelectorAll('[data-gp-entry]').forEach((group) => {
             return;
         }
 
+        if (isPrescription && previous.split('\n').some(line =>
+            line.trim().toLowerCase() === inputs[0].value.trim().toLowerCase()) &&
+            !window.confirm('This exact medicine name already appears in the prescription. Add another entry?')) return;
         target.value = value;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
         inputs.forEach((input) => { input.value = ''; });
         feedback.textContent = isPrescription ? 'Medicine added to prescription.' : 'Symptom added to history.';
         inputs[0].focus();
@@ -50,4 +54,112 @@ document.querySelectorAll('[data-gp-entry]').forEach((group) => {
         inputs[0].focus();
     });
     group.hidden = false;
+});
+document.querySelectorAll('[data-gp-entry="history"]').forEach(history => {
+    const form = history.closest('form');
+    const field = name => form.elements.namedItem(name);
+    const review = field('prescription_reviewed');
+    const rx = field('prescription');
+    const next = form.querySelector('[value="share"]');
+    function resize() {
+        if (!rx) return;
+        rx.style.height = 'auto';
+        rx.style.height = Math.min(550, rx.scrollHeight + 12) + 'px';
+        if (next) next.hidden = !rx.value.trim();
+    }
+    resize();
+    form.addEventListener('input', event => {
+        if (event.target === rx) resize();
+        if (review && event.target.name && event.target !== review) review.checked = false;
+    });
+    const choices = {
+        Severity: ['Mild', 'Moderate', 'Severe'],
+        Route: ['Oral', 'Topical', 'Inhaled', 'Intranasal', 'Ophthalmic', 'Otic', 'Subcutaneous', 'Intramuscular', 'Intravenous'],
+        Frequency: ['Once daily', 'Twice daily', 'Three times daily', 'At bedtime', 'Every morning'],
+        'Additional instructions': ['Before meals', 'With meals', 'After meals', 'Shake well before use'],
+        Duration: ['1 day', '2 days', '3 days', '5 days', '1 week', '2 weeks', '1 month']
+    };
+    const units = { Dose: ['mg','mL','micrograms','tablet(s)','drop(s)','puff(s)'], Quantity: ['tablets','capsules','mL','bottles'], Duration: ['hours','days','weeks','months'] };
+    form.querySelectorAll('[data-gp-part]').forEach((input, index) => {
+        const key = input.dataset.gpPart;
+        if (!choices[key] && !units[key]) return;
+        const list = document.createElement('datalist');
+        list.id = 'rx-options-' + index;
+        input.after(list);
+        input.setAttribute('list', list.id);
+        input.placeholder ||= units[key] ? 'Type a number or text' : 'Select or type';
+        function refresh() {
+            const number = input.value.trim();
+            const options = units[key] && /^\d+(\.\d+)?$/.test(number)
+                ? units[key].map(unit => number + ' ' + unit) : choices[key] || [];
+            list.replaceChildren(...options.map(value => new Option(value, value)));
+        }
+        refresh();
+        input.addEventListener('input', refresh);
+        input.addEventListener('focus', refresh);
+    });
+    function shortcuts(anchor, options, apply) {
+        const row = document.createElement('div');
+        row.className = 'rx-shortcuts';
+        options.forEach(text => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = text;
+            button.addEventListener('click', () => apply(text));
+            row.append(button);
+        });
+        anchor.after(row);
+    }
+    const symptom = history.querySelector('[data-gp-part]');
+    shortcuts(symptom.closest('label'), ['Fever','Cough','Headache','Fatigue','Abdominal pain','Rash'], text => {
+        symptom.value = text;
+        history.querySelector('[data-gp-part="Duration"]').focus();
+    });
+    const meds = form.querySelector('#gp-medicines');
+    if (meds) {
+        const picker = document.createElement('select');
+        picker.setAttribute('aria-label', 'Browse all medicines');
+        const populate = () => picker.replaceChildren(new Option('Browse medicine list (' + meds.options.length + ')', ''),
+            ...Array.from(meds.options, o => new Option(o.value, o.value)));
+        populate();
+        new MutationObserver(populate).observe(meds, {childList:true});
+        meds.after(picker);
+        picker.addEventListener('change', () => {
+            const input = form.querySelector('[list="gp-medicines"]');
+            if (picker.value && (!input.value || input.value === picker.value ||
+                window.confirm('Replace the medicine and clear its previous directions?'))) {
+                const group = meds.closest('fieldset');
+                group.querySelector('[data-rx-clear]').click();
+                input.value = picker.value;
+                group.querySelector('[data-gp-part="Dose"]').focus();
+            }
+            picker.value = '';
+        });
+    }
+    for (const [name, items] of Object.entries({
+        allergies: ['None known','Unknown'],
+        current_medicines: ['None reported','Unknown'],
+        assessment: ['Working diagnosis','Examination findings','Differential diagnosis'],
+        recommendations: ['Investigations','Referral','Advice','Return precautions']
+    })) {
+        const target = field(name);
+        if (!target) continue;
+        const single = ['allergies','current_medicines'].includes(name);
+        shortcuts(target.closest('label'), items, text => {
+            if (single && target.value.trim() && !confirm('Replace the current entry?')) return;
+            const entry = single ? text : (target.value.trimEnd() ? target.value.trimEnd() + '\n' : '') + text + ': ';
+            if (entry.length <= target.maxLength) {
+                target.value = entry;
+                target.dispatchEvent(new Event('input', { bubbles:true }));
+            }
+            target.focus();
+        });
+    }
+    const date = field('follow_up');
+    if (date) shortcuts(date.closest('label'), ['3 days','7 days','14 days','30 days','Clear'], text => {
+        const day = new Date();
+        day.setDate(day.getDate() + (parseInt(text, 10) || 0));
+        date.value = text === 'Clear' ? '' : [day.getFullYear(), String(day.getMonth()+1).padStart(2,'0'), String(day.getDate()).padStart(2,'0')].join('-');
+        date.dispatchEvent(new Event('input', { bubbles:true }));
+    });
 });

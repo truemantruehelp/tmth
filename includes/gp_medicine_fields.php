@@ -26,18 +26,26 @@ $medicines = array_values(array_unique(array_merge($medicines, $doctorMedicines 
             <option value="<?= programEscape($medicine) ?>"></option>
         <?php endforeach; ?>
     </datalist>
+    <div class="rx-grid">
     <?php foreach (['Dose', 'Route', 'Frequency', 'Duration', 'Quantity', 'Additional instructions'] as $part): ?>
         <label><?= programEscape($part) ?>
             <input type="text" maxlength="150" autocomplete="off" data-gp-part="<?= programEscape($part) ?>"
                    <?= in_array($part, ['Quantity', 'Additional instructions'], true) ? 'data-gp-optional' : '' ?>>
         </label>
     <?php endforeach; ?>
-    <button type="button" data-gp-save-medicine>Save name to my medicine list</button>
+    </div>
+    <div class="gp-template-actions">
+        <button type="button" data-gp-add>+ Add medicine</button>
+        <button type="button" class="rx-secondary" data-rx-clear>Clear fields</button>
+    </div>
+    <p role="status" data-gp-feedback></p>
+    <button type="button" class="rx-secondary" data-gp-save-medicine>Save name to my medicine list</button>
     <p data-gp-medicine-feedback role="status" aria-live="polite"></p>
 
+    <details><summary>My prescription templates</summary>
     <section class="gp-prescription-tools" data-gp-prescription-tools
              data-token="<?= programEscape($prescriptionToolsToken ?? '') ?>">
-        <h3>My prescription templates</h3>
+
         <p>Templates are private to your doctor account. Do not include patient-identifying details. Check each medicine and instruction before issuing.</p>
         <label>Saved templates
             <select data-gp-template-select>
@@ -49,6 +57,7 @@ $medicines = array_values(array_unique(array_merge($medicines, $doctorMedicines 
                 <?php endforeach; ?>
             </select>
         </label>
+        <div class="rx-preview" data-rx-preview hidden></div>
         <div class="gp-template-actions">
             <button type="button" data-gp-template-use>Use selected template</button>
             <button type="button" data-gp-template-delete>Delete selected template</button>
@@ -58,6 +67,5 @@ $medicines = array_values(array_unique(array_merge($medicines, $doctorMedicines 
         </label>
         <button type="button" data-gp-template-save>Save current prescription as template</button>
         <p data-gp-template-feedback role="status" aria-live="polite"></p>
-    </section>
-    <p role="status" data-gp-feedback></p>
+    </section></details>
 </fieldset>
