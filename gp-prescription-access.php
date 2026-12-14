@@ -3,12 +3,16 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/program_access.php';
 require_once __DIR__ . '/includes/gp_clinical_safety.php';
 
+require_once __DIR__ . '/includes/gp_document.php';
 header('Cache-Control: no-store, private');
 header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex, nofollow');
 
 $posted = $_SERVER['REQUEST_METHOD'] === 'POST';
 $token = (string) filter_input($posted ? INPUT_POST : INPUT_GET, 'token');
+if ($posted && preg_match('~\Ahttps://tmth[.]online/gp-prescription-access[.]php[?]token=([a-f0-9]{64})\z~', trim($token), $parts)) {
+    $token = $parts[1];
+}
 $validToken = preg_match('/\A[a-f0-9]{64}\z/', $token);
 $error = '';
 $record = null;
@@ -19,9 +23,11 @@ if ($posted && $validToken) {
         $pdo->beginTransaction();
         $share = $pdo->prepare('SELECT encounter.id, encounter.request_id, encounter.doctor_id,
             encounter.patient_name, encounter.birth_date, encounter.doctor_name, encounter.registration_number,
-            encounter.prescription, encounter.created_at, share.code_hash
+            encounter.prescription, encounter.created_at, encounter.follow_up, patient.patient_number, share.code_hash
             FROM tmth_gp_prescription_shares AS share
             JOIN tmth_gp_encounters AS encounter ON encounter.id = share.encounter_id
+            LEFT JOIN tmth_gp_patient_requests link_patient ON link_patient.request_id = encounter.request_id
+            LEFT JOIN tmth_gp_patients patient ON patient.id = link_patient.patient_id
             WHERE share.token_hash = ? AND share.used_at IS NULL AND share.attempts < 5
               AND share.sent_at >= CURRENT_TIMESTAMP - INTERVAL 48 HOUR FOR UPDATE');
         $share->execute([hash('sha256', $token)]);
@@ -47,7 +53,7 @@ if ($posted && $validToken) {
         http_response_code(503);
         exit('Prescription retrieval temporarily unavailable.');
     }
-} elseif (!$validToken) {
+} elseif (!$validToken && ($posted || $token !== '')) {
     http_response_code(404);
     $error = 'Open the prescription link that TMTH emailed to you.';
 }
@@ -60,27 +66,30 @@ if ($posted && $validToken) {
     <title>TMTH GP prescription</title>
     <link rel="stylesheet" href="assets/css/program-staff.css">
 <link rel="stylesheet" href="assets/css/site-shell.css?v=20261205">
+<link rel="stylesheet" href="assets/css/gp-document.css?v=1">
+<script defer src="assets/js/gp-document.js"></script>
 </head>
-<body class="tmth-print-page">
-<?php include __DIR__ . '/includes/site_nav.php'; ?>
+<body class="tmth-print-page gp-document">
+<?php if (!$record) include __DIR__ . '/includes/site_nav.php'; ?>
 <main class="wrap">
-    <h1>TMTH GP prescription</h1>
-    <?php if ($error): ?><p class="notice error" role="alert"><?= programEscape($error) ?></p><?php endif; ?>
     <?php if ($record): ?>
-        <dl>
-            <?php foreach (['patient_name' => 'Patient', 'birth_date' => 'Date of birth', 'doctor_name' => 'Prescriber',
-                'registration_number' => 'Registration number', 'created_at' => 'Recorded on'] as $field => $label): ?>
-                <?php if ($record[$field] !== null): ?>
-                    <dt><?= $label ?></dt><dd><?= programEscape($record[$field]) ?></dd>
-                <?php endif; ?>
-            <?php endforeach; ?>
-        </dl>
-        <h2>Medication instructions</h2>
-        <p><?= nl2br(programEscape($record['prescription'])) ?></p>
-        <p class="screen-only">Print or save a copy now. Contact your doctor if you need a new link.</p>
-    <?php elseif ($validToken): ?>
-        <form method="post" action="gp-prescription-access.php" class="workflow-form">
-            <input type="hidden" name="token" value="<?= programEscape($token) ?>">
+        <div class="screen-only">
+            <p>This one-time link has been used. Print or save your copy before closing this page.</p>
+            <button type="button" data-print-document>Print or save as PDF</button>
+        </div>
+        <?= gpDocument($record, (int) $record['id']) ?>
+    <?php else: ?>
+        <h1>Find my prescription</h1>
+        <p>Use the private link from your TMTH email and the separate code from your doctor. The link works once within 48 hours. If it has expired or was already used, request a new one from your doctor.</p>
+        <?php if ($error): ?><p class="notice error" role="alert"><?= programEscape($error) ?></p><?php endif; ?>
+        <form method="post" action="gp-prescription-access.php" class="workflow-form letter-editor">
+            <?php if ($validToken): ?>
+                <input type="hidden" name="token" value="<?= programEscape($token) ?>">
+            <?php else: ?>
+                <label>Paste the private link from your email
+                    <input name="token" type="url" maxlength="256" autocomplete="off" required>
+                </label>
+            <?php endif; ?>
             <label>Access code provided separately by your doctor
                 <input name="code" maxlength="12" pattern="[A-Fa-f0-9]{12}" autocomplete="off" required>
             </label>
@@ -90,3 +99,4 @@ if ($posted && $validToken) {
 </main>
 </body>
 </html>
+

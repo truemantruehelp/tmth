@@ -4,13 +4,13 @@ repo=${1:?Repository path required}
 rev=${2:?Release commit required}
 web="$HOME/public_html"
 pdf="$HOME/tmth-rx-pdf"
-files=(includes/program_notifications.php includes/gp_prescription_pdf.php includes/gp_symptom_fields.php includes/gp_medicine_fields.php assets/css/program-staff.css assets/js/gp-entry.js assets/js/gp-prescription-tools.js includes/program_staff_header.php admin/program_case.php admin/program_prescription.php)
+files=(includes/gp_document.php assets/css/gp-document.css assets/js/gp-document.js admin/gp_letter.php gp-prescription-access.php includes/site_nav.php includes/program_notifications.php includes/gp_prescription_pdf.php includes/gp_symptom_fields.php includes/gp_medicine_fields.php assets/css/program-staff.css assets/js/gp-entry.js assets/js/gp-prescription-tools.js includes/program_staff_header.php admin/program_case.php admin/program_prescription.php)
 test -f "$web/admin/program_case.php"
 test -r "$HOME/tmth-mail.ini"
 test -r "$web/vendor/autoload.php"
 stage=$(mktemp -d "$HOME/tmth-rx-stage-XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
-git -C "$repo" archive "$rev" -- "${files[@]}" | tar -x -C "$stage"
+git -C "$repo" archive "$rev" -- "${files[@]}" sql/gp_letters.sql | tar -x -C "$stage"
 for file in "${files[@]}"; do
     if [[ $file == *.php ]]; then php -l "$stage/$file"; fi
 done
@@ -26,7 +26,32 @@ if [[ ! -f composer.json ]]; then
 fi
 /usr/local/bin/composer install --no-dev --no-interaction --no-scripts --no-plugins --prefer-dist
 cd "$stage"
-php -r 'require getenv("HOME")."/public_html/includes/program_access.php"; require "includes/gp_prescription_pdf.php"; require getenv("HOME")."/public_html/vendor/autoload.php"; if(!class_exists("PHPMailer\\PHPMailer\\PHPMailer")) exit(1); $bytes=gpPrescriptionPdf(["patient_name"=>"Demo","prescription"=>"Test only — পরীক্ষা"],1); if(strlen($bytes)<500) exit(1); echo "Test PDF generated. PHPMailer available.\n";'
+php <<'PHP'
+<?php
+require getenv('HOME') . '/public_html/includes/program_access.php';
+require 'includes/gp_prescription_pdf.php';
+require 'includes/program_notifications.php';
+require getenv('HOME') . '/public_html/vendor/autoload.php';
+if (!class_exists(\PHPMailer\PHPMailer\PHPMailer::class)) exit(1);
+$sample = ['patient_name'=>'Sample <patient>', 'birth_date'=>'1990-01-01',
+    'doctor_name'=>'Demo doctor','registration_number'=>'SAMPLE','created_at'=>'2026-01-01',
+    'patient_number'=>'000000000000'];
+foreach ([
+    ['prescription'=>'Test only — পরীক্ষা','follow_up'=>'2026-01-08'],
+    ['institution'=>'Sample institution','recipient'=>'Test department','reason'=>'Example reason',
+        'subject'=>'Example only','request_text'=>'Sample request','contact'=>'Example practice']
+] as $data) {
+    $html = gpDocument($sample + $data,1);
+    if (str_contains($html,'<patient>') || !str_contains($html,'&lt;patient&gt;')) exit(1);
+    $bytes = gpPrescriptionPdf($sample + $data,1);
+    if (strlen($bytes)<500 || !str_contains($bytes,'%%EOF')) exit(1);
+}
+echo "Both PDF samples generated. PHPMailer found. No email sent.\n";
+PHP
+(
+    cd "$web/includes"
+    php -r 'require "config.php"; if (!isset($pdo) || !$pdo instanceof PDO) exit(1); $pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION); $pdo->exec(file_get_contents($argv[1])); $pdo->query("SELECT id,doctor_id,encounter_id,submission_key,document_json,created_at FROM tmth_gp_letters LIMIT 0");' "$stage/sql/gp_letters.sql"
+)
 backup=$(mktemp -d "$HOME/tmth-rx-backup-XXXXXXXX")
 echo "Backup: $backup"
 for file in "${files[@]}"; do
@@ -35,7 +60,7 @@ for file in "${files[@]}"; do
 done
 rollback() {
     for file in "${files[@]}"; do
-        if [[ -f $backup/$file ]]; then cp -p "$backup/$file" "$web/$file"; fi
+        if [[ -f $backup/$file ]]; then cp -p "$backup/$file" "$web/$file"; else rm -f "$web/$file"; fi
     done
     echo 'Previous files restored.'
 }

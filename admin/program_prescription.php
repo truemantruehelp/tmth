@@ -15,11 +15,13 @@ $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, ['options' => ['min_ran
 try {
     $stmt = $pdo->prepare(
         "SELECT encounter.request_id, encounter.doctor_id, encounter.patient_name, encounter.birth_date, encounter.doctor_name,
-                encounter.registration_number, encounter.prescription, encounter.created_at, encounter.follow_up,
+                encounter.registration_number, encounter.prescription, encounter.created_at, encounter.follow_up, patient.patient_number,
                 safety.prescription_reviewed,
                 profile.verified_at IS NOT NULL AND profile.registration_number = encounter.registration_number AS verified
          FROM tmth_gp_encounters AS encounter
          JOIN tmth_program_requests AS request ON request.id = encounter.request_id
+         LEFT JOIN tmth_gp_patient_requests link_patient ON link_patient.request_id = encounter.request_id
+         LEFT JOIN tmth_gp_patients patient ON patient.id = link_patient.patient_id
          LEFT JOIN tmth_gp_encounter_safety AS safety ON safety.encounter_id = encounter.id
          LEFT JOIN tmth_gp_doctor_profiles AS profile ON profile.user_id = encounter.doctor_id
          WHERE encounter.id = ? AND encounter.doctor_id = ? AND request.program = 'gp'
@@ -171,25 +173,17 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>TMTH GP prescription</title>
     <link rel="stylesheet" href="../assets/css/program-staff.css?v=gp3">
+    <link rel="stylesheet" href="../assets/css/gp-document.css?v=1">
+    <script defer src="../assets/js/gp-document.js"></script>
 </head>
-<body>
+<body class="gp-document">
 <main class="wrap">
-    <h1>True Man True Help · GP prescription</h1>
-    <dl>
-        <?php foreach (['patient_name' => 'Patient', 'birth_date' => 'Date of birth',
-            'doctor_name' => 'Doctor', 'registration_number' => 'Registration number',
-            'created_at' => 'Recorded on'] as $key => $label): ?>
-            <?php if ($record[$key] !== null): ?>
-                <dt><?= $label ?></dt><dd><?= programEscape($record[$key]) ?></dd>
-            <?php endif; ?>
-        <?php endforeach; ?>
-    </dl>
-    <?php if (!$record['prescription_reviewed']): ?><p>Historical prescription · recorded before verification and review controls.</p><?php endif; ?>
-    <h2>Medication instructions</h2>
-    <p><?= nl2br(programEscape($record['prescription'])) ?></p>
-    <p>Prescriber signature __________________________________</p>
-    <p class="screen-only"><a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Back to consultation history</a>
-        · Use your browser’s Print command to print this prescription.</p>
+    <div class="screen-only gp-doc-actions">
+        <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Consultation history</a>
+        <button type="button" data-print-document>Print prescription</button>
+        <a href="gp_letter.php?visit=<?= (int) $id ?>">Write recommendation letter</a>
+    </div>
+    <?= gpDocument($record, (int) $id) ?>
     <?php if ($canEmail || $hasLink || $revoked): ?>
         <section class="screen-only prescription-email" id="prescription-email">
             <h2>Send prescription</h2>
