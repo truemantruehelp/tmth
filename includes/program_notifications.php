@@ -21,6 +21,10 @@ function tmthMailerAutoloadPath(): ?string
     ];
     foreach ($candidates as $candidate) {
         if (is_readable($candidate)) {
+            require_once $candidate;
+            if (!class_exists(PHPMailer::class)) {
+                continue;
+            }
             return $candidate;
         }
     }
@@ -33,8 +37,14 @@ function sendTmthEmail(array $config, string $recipient, string $subject, string
     $password = (string) ($config['smtp_password'] ?? '');
     $recipient = trim($recipient);
     $fromEmail = trim((string) ($config['from_email'] ?? $username));
-    $host = trim((string) ($config['smtp_host'] ?? getenv('TMTH_SMTP_HOST') ?: 's11643.sgp1.stableserver.net'));
-    $portValue = $config['smtp_port'] ?? getenv('TMTH_SMTP_PORT') ?: '465';
+    $host = trim((string) ($config['smtp_host'] ?? ''));
+    if ($host === '') {
+        $host = trim((string) getenv('TMTH_SMTP_HOST')) ?: 'mail.tmth.online';
+    }
+    $portValue = trim((string) ($config['smtp_port'] ?? ''));
+    if ($portValue === '') {
+        $portValue = trim((string) getenv('TMTH_SMTP_PORT')) ?: '465';
+    }
     $port = filter_var($portValue, FILTER_VALIDATE_INT);
     $security = strtolower(trim((string) ($config['smtp_secure'] ?? $config['smtp_encryption'] ?? '')));
     if ($security === '') {
@@ -43,7 +53,12 @@ function sendTmthEmail(array $config, string $recipient, string $subject, string
     $supportedSecurity = ['ssl', 'smtps', 'tls', 'starttls'];
     $validHost = filter_var($host, FILTER_VALIDATE_IP)
         || filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME);
-    $autoload = tmthMailerAutoloadPath();
+    try {
+        $autoload = tmthMailerAutoloadPath();
+    } catch (Throwable $exception) {
+        error_log('TMTH Composer autoload failed');
+        return false;
+    }
     if (!filter_var($username, FILTER_VALIDATE_EMAIL) ||
         !filter_var($fromEmail, FILTER_VALIDATE_EMAIL) ||
         !filter_var($recipient, FILTER_VALIDATE_EMAIL) ||
@@ -54,7 +69,6 @@ function sendTmthEmail(array $config, string $recipient, string $subject, string
     }
 
     try {
-        require_once $autoload;
         $securityMode = in_array($security, ['ssl', 'smtps'], true)
             ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
         $mail = new PHPMailer(true);
