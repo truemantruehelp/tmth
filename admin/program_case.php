@@ -57,7 +57,11 @@ try {
     }
 
     $patient = null;
+    $linked = false;
     if ($gp) {
+        $linkCheck = $pdo->prepare('SELECT 1 FROM tmth_gp_patient_requests WHERE request_id = ? LIMIT 1');
+        $linkCheck->execute([$id]);
+        $linked = (bool)$linkCheck->fetchColumn();
         $ownVisit = $pdo->prepare('SELECT 1 FROM tmth_gp_encounters WHERE request_id = ? AND doctor_id = ? LIMIT 1');
         $ownVisit->execute([$id, $doctorId]);
         if ($ownVisit->fetchColumn()) {
@@ -143,6 +147,9 @@ try {
                 $prescriptionReviewed = filter_input(INPUT_POST, 'prescription_reviewed') === 'yes';
                 $patientNumber = trim((string) filter_input(INPUT_POST, 'patient_number'));
                 $registerPatient = filter_input(INPUT_POST, 'register_patient') === 'yes';
+            }
+            if ($gp && $linked && $registerPatient) {
+                throw new InvalidArgumentException('This appointment already has a patient. Confirm the existing card or open a different request.');
             }
             if ($gp && !$patient) {
                 if ($registerPatient && $patientNumber !== '') {
@@ -236,6 +243,13 @@ try {
         } catch (InvalidArgumentException $exception) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             http_response_code(422);
+            if ($gp) {
+                $identityConfirmed = $consentConfirmed = $prescriptionReviewed = false;
+                if ($patient) {
+                    $values['patient_name'] = $patient['full_name'];
+                    if ($patient['birth_date']) $values['birth_date'] = $patient['birth_date'];
+                }
+            }
             $error = 'Check the following field: ' . $exception->getMessage();
         }
     }
@@ -318,11 +332,15 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <?php if ($gp && !$patient): ?>
         <fieldset class="gp-id-panel">
             <legend>Patient identity</legend>
+            <?php if ($linked): ?>
+                <p>This appointment already has a patient. Verify the existing card, name and recorded date of birth. If the patient is different, open their own appointment.</p>
+            <?php else: ?>
             <p><strong>New patient?</strong> Select First visit and save the consultation. The Patient ID and printable barcode will appear above this form.</p>
             <label class="gp-create-id">
                 <input type="checkbox" name="register_patient" value="yes" <?= $registerPatient ? 'checked' : '' ?>>
                 First visit: issue a permanent Patient ID
             </label>
+            <?php endif; ?>
             <p><strong>Returning patient?</strong> Enter the ID from their card and verify their name and recorded date of birth.</p>
             <label for="gp-patient-number">Existing Patient ID</label>
             <div class="gp-id-actions">
@@ -366,7 +384,13 @@ include __DIR__ . '/../includes/program_staff_header.php';
                 <input name="registration_number" value="<?= programEscape($values[$key]) ?>" readonly>
             </label>
         <?php else: ?>
-            <?php workflowFieldInputs([$key => $field], $values); ?>
+            <?php if ($gp && $patient && ($key === 'patient_name' || ($key === 'birth_date' && $patient['birth_date']))): ?>
+                <label><?= programEscape($field[0]) ?> (linked record)
+                    <input type="<?= programEscape($field[3]) ?>" readonly name="<?= programEscape($key) ?>" value="<?= programEscape($values[$key]) ?>">
+                </label>
+            <?php else: ?>
+                <?php workflowFieldInputs([$key => $field], $values); ?>
+            <?php endif; ?>
         <?php endif; ?>
     <?php endforeach; ?>
     <?php if ($gp && $doctorProfile): ?>
@@ -412,7 +436,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <a href="?id=<?= $id ?>&amp;before=<?= (int) $records[49]['id'] ?>">Older records</a>
 <?php endif; ?>
 <?php if ($gp): ?>
-    <script src="../assets/js/gp-patient.js?v=returning1" defer></script>
+    <script src="../assets/js/gp-patient.js?v=linked2" defer></script>
     <script src="../assets/js/gp-entry.js?v=83" defer></script>
     <?php if ($doctorProfile): ?><script src="../assets/js/gp-prescription-tools.js?v=80" defer></script><?php endif; ?>
 <?php endif; ?>

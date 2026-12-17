@@ -28,13 +28,13 @@
             }
         }
         function refresh() {
-            input.required = !first.checked;
-            find.disabled = first.checked || !valid();
-            input.setCustomValidity(first.checked && input.value ? 'Clear the ID for a first visit or untick First visit.' : '');
-            status.textContent = input.validationMessage && first.checked ? input.validationMessage :
-                first.checked ? 'A new ID will be created when the visit is saved.' :
+            input.required = !first?.checked;
+            find.disabled = first?.checked || !valid();
+            input.setCustomValidity(first?.checked && input.value ? 'Clear the ID for a first visit or untick First visit.' : '');
+            status.textContent = input.validationMessage && first?.checked ? input.validationMessage :
+                first?.checked ? 'A new ID will be created when the visit is saved.' :
                 valid() ? 'Choose Find patient or verify the recorded name and birth date manually.' :
-                'Enter the 12-digit Patient ID from the card, or select First visit for a new patient.';
+                first ? 'Enter the 12-digit Patient ID from the card, or select First visit for a new patient.' : 'Enter the 12-digit ID already linked to this appointment.';
         }
         function changePatient() {
             invalidate();
@@ -46,7 +46,7 @@
             refresh();
         }
         input.addEventListener('input', changePatient);
-        first.addEventListener('input', changePatient);
+        first?.addEventListener('input', changePatient);
         for (const control of [name, dob]) control.addEventListener('input', invalidate);
         scan.hidden = find.hidden = false;
         scan.onclick = () => {
@@ -56,7 +56,7 @@
         };
         refresh();
         find.onclick = async () => {
-            if (!valid() || first.checked) return;
+            if (!valid() || first?.checked) return;
             const number = input.value;
             const version = ++revision;
             find.disabled = true;
@@ -67,7 +67,7 @@
                 const response = await fetch(form.action, {method:'POST', body, cache:'no-store', mode:'same-origin'});
                 if (!response.ok) throw new Error();
                 const result = await response.json();
-                if (version !== revision || number !== input.value || first.checked) return;
+                if (version !== revision || number !== input.value || first?.checked) return;
                 if (!result.found) {
                     status.textContent = 'No match in your consultation history for this request. Verify the ID, name and recorded birth date manually. Do not issue a new ID for a returning patient.';
                     return;
@@ -87,7 +87,7 @@
             } catch {
                 if (version === revision) status.textContent = 'Lookup unavailable. Check your session or verify the details manually.';
             } finally {
-                find.disabled = first.checked || !valid();
+                find.disabled = first?.checked || !valid();
             }
         };
         input.addEventListener('keydown', event => {
