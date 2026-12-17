@@ -20,19 +20,36 @@ function gpFindPatient(PDO $pdo, string $number): ?array
     return $statement->fetch(PDO::FETCH_ASSOC) ?: null;
 }
 
+function gpConfirmProfile(array $profile, array $data): void
+{
+    // Collapse formatting spaces, retaining all letters, punctuation and word boundaries.
+    $normalize = static fn(string $name): string => trim(preg_replace('/[\p{Z}\s]+/u', ' ', $name) ?? $name);
+    if (!hash_equals($normalize($profile['full_name']), $normalize($data['patient_name']))) {
+        throw new InvalidArgumentException('Patient name must match the saved name. Verify the card and spelling.');
+    }
+    if ($profile['birth_date'] && $profile['birth_date'] !== $data['birth_date']) {
+        throw new InvalidArgumentException('Date of birth must match the recorded date. Verify it with the patient.');
+    }
+}
+
 function gpLinkPatient(PDO $pdo, int $requestId, array $data, string $number, bool $register, string $phone, bool $knownPatient): void
 {
     // Caller holds the request lock and saves the consultation in the same transaction.
     $patient = gpPatientForRequest($pdo, $requestId);
     if ($patient) {
-        if ($register || ((!$knownPatient || $number !== '') && $patient['patient_number'] !== $number)
-            || !hash_equals(trim($patient['full_name']), trim($data['patient_name']))
-            || ($patient['birth_date'] && $patient['birth_date'] !== $data['birth_date'])) {
-            throw new InvalidArgumentException('Enter the linked Patient ID and confirm the patient name and recorded date of birth.');
+        if ($register) {
+            throw new InvalidArgumentException('This request already has a Patient ID. Use the existing card or open the correct appointment.');
         }
+        if (!gpPatientNumber($number) || !hash_equals((string)$patient['patient_number'], $number)) {
+            throw new InvalidArgumentException('Patient ID does not match this appointment. Check the card and request before continuing.');
+        }
+        gpConfirmProfile($patient, $data);
         return;
     }
 
+    if ($knownPatient) {
+        throw new InvalidArgumentException('The patient link changed. Reopen the appointment and verify the patient.');
+    }
     if ($register && $number === '') {
         $statement = $pdo->prepare('INSERT INTO tmth_gp_patients
             (patient_number, full_name, birth_date, contact_phone, created_by) VALUES (?, ?, ?, ?, ?)');
@@ -40,10 +57,7 @@ function gpLinkPatient(PDO $pdo, int $requestId, array $data, string $number, bo
             $data['birth_date'], $phone, $_SESSION['user_id']]);
         $patientId = $pdo->lastInsertId();
     } elseif (!$register && gpPatientNumber($number) && ($existing = gpFindPatient($pdo, $number))) {
-        if (!hash_equals(trim($existing['full_name']), trim($data['patient_name']))
-            || ($existing['birth_date'] && $existing['birth_date'] !== $data['birth_date'])) {
-            throw new InvalidArgumentException('Patient name and recorded birth date must match the existing profile. Confirm the ID and identity.');
-        }
+        gpConfirmProfile($existing, $data);
         $patientId = $existing['id'];
     } else {
         throw new InvalidArgumentException('Enter an existing Patient ID or confirm this is a new patient.');
