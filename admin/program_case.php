@@ -104,6 +104,31 @@ try {
             http_response_code(403);
             exit('Refresh the page and try again.');
         }
+        if ($gp && filter_input(INPUT_POST, 'action') === 'lookup_patient') {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: private, no-store');
+            $number = trim((string)filter_input(INPUT_POST, 'patient_number'));
+            $match = false;
+            if (!$patient && gpPatientNumber($number)) {
+                // Same doctor-history scope as gp_patient.php. Never expose other doctors' patients.
+                $lookup = $pdo->prepare('SELECT p.id, p.full_name, p.birth_date
+                    FROM tmth_gp_patients p WHERE p.patient_number = ?
+                    AND EXISTS (SELECT 1 FROM tmth_gp_patient_requests r
+                        JOIN tmth_gp_encounters e ON e.request_id = r.request_id
+                        WHERE r.patient_id = p.id AND e.doctor_id = ?)
+                    AND NOT EXISTS (SELECT 1 FROM tmth_gp_patient_requests other
+                        WHERE other.request_id = ? AND other.patient_id <> p.id)');
+                $lookup->execute([$number, $doctorId, $id]);
+                $match = $lookup->fetch(PDO::FETCH_ASSOC);
+            }
+            if (!$match) {
+                echo '{"found":false}';
+                exit;
+            }
+            gpAudit($pdo, $doctorId, 'patient_profile_view', $id, null, (int)$match['id']);
+            echo json_encode(['found'=>true, 'name'=>$match['full_name'], 'dob'=>$match['birth_date']], JSON_THROW_ON_ERROR);
+            exit;
+        }
         $submissionKey = hash_hmac('sha256', $id . ':' . $nonce, $token);
         try {
             foreach ($fields as $key => $spec) {
@@ -118,6 +143,14 @@ try {
                 $prescriptionReviewed = filter_input(INPUT_POST, 'prescription_reviewed') === 'yes';
                 $patientNumber = trim((string) filter_input(INPUT_POST, 'patient_number'));
                 $registerPatient = filter_input(INPUT_POST, 'register_patient') === 'yes';
+            }
+            if ($gp && !$patient) {
+                if ($registerPatient && $patientNumber !== '') {
+                    throw new InvalidArgumentException('For a returning patient, untick First visit and keep their existing ID.');
+                }
+                if (!$registerPatient && !gpPatientNumber($patientNumber)) {
+                    throw new InvalidArgumentException('Enter a valid 12-digit Patient ID or choose First visit for a new patient.');
+                }
             }
             $data = workflowFields($fields);
             if ($gp) {
@@ -277,6 +310,11 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <form method="post" class="workflow-form">
     <input type="hidden" name="token" value="<?= $token ?>">
     <input type="hidden" name="nonce" value="<?= $nonce ?>">
+    <?php if ($gp && $patient): ?>
+        <label>Existing Patient ID (linked to this request)
+            <input type="text" readonly name="patient_number" value="<?= programEscape((string)$patient['patient_number']) ?>">
+        </label>
+    <?php endif; ?>
     <?php if ($gp && !$patient): ?>
         <fieldset class="gp-id-panel">
             <legend>Patient identity</legend>
@@ -288,10 +326,11 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <p><strong>Returning patient?</strong> Enter the ID from their card and verify their name and recorded date of birth.</p>
             <label for="gp-patient-number">Existing Patient ID</label>
             <div class="gp-id-actions">
-                <input id="gp-patient-number" data-gp-barcode name="patient_number" inputmode="numeric" pattern="[1-9][0-9]{11}" maxlength="12" value="<?= programEscape($patientNumber) ?>" autocomplete="off" placeholder="12 digits">
+                <input id="gp-patient-number" data-gp-barcode name="patient_number" inputmode="numeric" pattern="[1-9][0-9]{11}" maxlength="32" aria-describedby="gp-lookup-status" value="<?= programEscape($patientNumber) ?>" autocomplete="off" placeholder="12 digits">
+                <button type="button" data-check-patient hidden>Find patient</button>
                 <button type="button" data-focus-scanner hidden>Scan patient card</button>
             </div>
-            <p class="gp-scan-status" data-scan-status aria-live="polite">Use a USB or Bluetooth barcode reader, or type the 12-digit ID.</p>
+            <p id="gp-lookup-status" class="gp-scan-status" data-scan-status aria-live="polite">Use a USB or Bluetooth barcode reader, or type the 12-digit ID.</p>
         </fieldset>
     <?php endif; ?>
     <?php if ($gp): ?>
@@ -373,7 +412,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
     <a href="?id=<?= $id ?>&amp;before=<?= (int) $records[49]['id'] ?>">Older records</a>
 <?php endif; ?>
 <?php if ($gp): ?>
-    <script src="../assets/js/gp-patient.js?v=2" defer></script>
+    <script src="../assets/js/gp-patient.js?v=returning1" defer></script>
     <script src="../assets/js/gp-entry.js?v=83" defer></script>
     <?php if ($doctorProfile): ?><script src="../assets/js/gp-prescription-tools.js?v=80" defer></script><?php endif; ?>
 <?php endif; ?>
