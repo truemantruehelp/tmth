@@ -130,12 +130,17 @@ document.querySelectorAll('[data-gp-entry="history"]').forEach(history => {
         if (!rx) return;
         rx.style.height = 'auto';
         rx.style.height = Math.min(550, rx.scrollHeight + 12) + 'px';
-        if (next) next.hidden = !rx.value.trim();
+        if (next) next.hidden = false;
     }
     resize();
     form.addEventListener('input', event => {
         if (event.target === rx) resize();
-        if (review && event.target.name && event.target !== review) review.checked = false;
+        if (rx && review?.checked && event.target.name && event.target !== review) {
+            review.checked = false;
+            const notice = form.querySelector('.gp-review-notice');
+            if (notice) notice.textContent = rx.value.trim()
+                ? 'The consultation changed. Review the prescription again before saving.' : '';
+        }
     });
     const choices = {
         Severity: ['Mild', 'Moderate', 'Severe'],
@@ -403,6 +408,8 @@ document.querySelectorAll('form.workflow-form').forEach(form => {
     .gp-visit .visit-card{width:100%}
     .gp-visit .gp-create-id{padding:12px;background:#f0f7f7;border-radius:10px}
     .gp-visit .gp-create-id input{flex:none}
+    .gp-visit .gp-save-error{outline:2px solid #ae2424;outline-offset:2px}
+    .gp-visit .gp-review-notice:empty{display:none}
     .gp-visit [readonly]{background:#ecf2f2}
     .gp-visit [data-gp-feedback]{overflow-wrap:anywhere}
     .gp-visit textarea{resize:vertical}
@@ -414,9 +421,63 @@ document.querySelectorAll('form.workflow-form').forEach(form => {
     const next = top.querySelector('button');
     const rx = field('prescription');
     const review = field('prescription_reviewed');
+    if (rx && review) {
+        const notice = document.createElement('p');
+        notice.className = 'gp-review-notice';
+        notice.setAttribute('role', 'status');
+        const actions = form.querySelector('.gp-template-actions');
+        (actions || review.closest('label') || review).before(notice);
+        const alert = document.createElement('p');
+        alert.setAttribute('role', 'alert');
+        alert.className = 'notice error';
+        alert.hidden = true;
+        let highlighted;
+        function clearError() {
+            alert.hidden = true;
+            highlighted?.classList.remove('gp-save-error');
+        }
+        function showError(control, message) {
+            clearError();
+            highlighted = control;
+            control.classList.add('gp-save-error');
+            const anchor = control.closest('label') || control;
+            anchor.before(alert);
+            alert.textContent = message;
+            alert.hidden = false;
+            control.focus();
+            alert.scrollIntoView({block: 'center'});
+        }
+        function syncReview() {
+            review.required = !!rx.value.trim();
+            if (review.checked || !review.required) notice.textContent = '';
+        }
+        syncReview();
+        form.addEventListener('input', () => { clearError(); syncReview(); });
+        let reporting = false;
+        form.addEventListener('invalid', event => {
+            if (reporting) return;
+            reporting = true;
+            setTimeout(() => { reporting = false; }, 0);
+            showError(event.target, event.target === review
+                ? 'Review the prescription and tick the confirmation before saving.'
+                : event.target.validationMessage);
+        }, true);
+        form.addEventListener('submit', event => {
+            if (event.defaultPrevented) return;
+            if (event.submitter?.value === 'share' && !rx.value.trim()) {
+                event.preventDefault();
+                showError(rx, 'Enter the prescription here or use + Add medicine first.');
+                return;
+            }
+            const missing = update();
+            if (missing) {
+                event.preventDefault();
+                showError(missing, 'Complete this required field before saving.');
+            }
+        });
+    }
     function update() {
         const items = [...form.querySelectorAll('[required]')];
-        if (rx?.value.trim() && review) items.push(review);
         const missing = items.filter(el => el.type === 'checkbox' ? !el.checked : !el.value.trim() || !el.validity.valid);
         bar.max = items.length;
         bar.value = items.length - missing.length;
