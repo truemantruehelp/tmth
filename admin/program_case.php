@@ -128,6 +128,9 @@ try {
                 if (!workflowDate($data['birth_date']) || !workflowDate($data['follow_up'])) {
                     throw new InvalidArgumentException('Date of birth or follow-up date');
                 }
+                if (filter_input(INPUT_POST, 'next') === 'share' && trim((string) $data['prescription']) === '') {
+                    throw new InvalidArgumentException('Enter a prescription before using Save & open prescription');
+                }
                 if ($data['prescription'] !== null && !$prescriptionReviewed) {
                     throw new InvalidArgumentException('Review the prescription before issuing it');
                 }
@@ -371,7 +374,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <?php endif; ?>
 <?php if ($gp): ?>
     <script src="../assets/js/gp-patient.js?v=2" defer></script>
-    <script src="../assets/js/gp-entry.js?v=79" defer></script>
+    <script src="../assets/js/gp-entry.js?v=83" defer></script>
     <?php if ($doctorProfile): ?><script src="../assets/js/gp-prescription-tools.js?v=80" defer></script><?php endif; ?>
 <?php endif; ?>
 </main>
