@@ -276,6 +276,20 @@ function tmthSiteGuide(PDO $pdo, string $question, bool $bn): array
 }
 
 
+// The existing chat endpoint accepts ranked public topics. Adapt the public
+// result without handing it back to the model a second time.
+function tmthTopicAnswers(PDO $pdo, string $question): array
+{
+    $bn = (bool)preg_match('/[\x{0980}-\x{09FF}]/u', $question);
+    $answer = tmthLiveSiteAnswer($pdo, $question, $bn) ?? tmthSiteGuide($pdo, $question, $bn);
+    $topics = [];
+    foreach (array_slice($answer['links'], 0, 6) as $link) {
+        $text = $topics ? '' : $answer['text'];
+        $topics[] = ['score'=>1, 'title'=>$link['label'], 'link'=>$link['url'], 'summary'=>$text, 'bangla'=>$text];
+    }
+    return $topics;
+}
+
 function tmthPublicResult(string $text, string $label, string $url): array
 {
     return ['text' => $text, 'links' => [['label' => $label, 'url' => $url]]];
@@ -397,7 +411,7 @@ function tmthLiveSiteAnswer(PDO $pdo, string $question, bool $bn): ?array
     return $result;
 }
 
-function tmthHostedAnswer(array $topics, bool $bangla, string $intent): ?string
+function tmthHostedAnswer(array $topics, bool $bangla, string $intent = 'Explain the public service'): ?string
 {
     if (!function_exists('curl_init') || time() - (int) ($_SESSION['tmth_chat_model_at'] ?? 0) < 12) {
         return null;
@@ -417,8 +431,8 @@ function tmthHostedAnswer(array $topics, bool $bangla, string $intent): ?string
 
     // Send selected public facts only. Never forward questions or donor records.
     $facts = array_map(static fn(array $topic): string => json_encode([
-        'service'=>$topic['title'], 'focus'=>$topic['focus'], 'instructions'=>$topic['summary'],
-        'page_description'=>$topic['metadata'],
+        'service'=>$topic['title'], 'focus'=>$topic['focus'] ?? [], 'instructions'=>$topic['summary'],
+        'page_description'=>$topic['metadata'] ?? '',
     ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE), $topics);
     $language = $bangla ? 'Bangla' : 'English';
     $body = [
