@@ -425,7 +425,7 @@ document.querySelectorAll('form.workflow-form').forEach(form => {
         const notice = document.createElement('p');
         notice.className = 'gp-review-notice';
         notice.setAttribute('role', 'status');
-        const actions = form.querySelector('.gp-template-actions');
+        const actions = form.querySelector('#rx-review');
         (actions || review.closest('label') || review).before(notice);
         const alert = document.createElement('p');
         alert.setAttribute('role', 'alert');
@@ -449,6 +449,14 @@ document.querySelectorAll('form.workflow-form').forEach(form => {
         }
         function syncReview() {
             review.required = !!rx.value.trim();
+            const summary = form.querySelector('[data-rx-summary]');
+            if (summary) {
+                summary.hidden = !review.required;
+                summary.querySelector('strong').textContent = [field('patient_name').value, field('patient_number')?.value, field('birth_date').value].filter(Boolean).join(' · ');
+                summary.querySelector('.rx-copy').textContent = rx.value.trim() +
+                    (field('follow_up').value ? '\n\nFollow-up · ' + field('follow_up').value : '');
+                form.querySelector('[data-visit-save]').hidden = review.required;
+            }
             if (review.checked || !review.required) notice.textContent = '';
         }
         syncReview();

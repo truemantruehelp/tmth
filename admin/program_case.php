@@ -30,12 +30,14 @@ try {
 
     $doctorProfile = null;
     if ($gp) {
+        header('Cache-Control: private, no-store');
         $profile = $pdo->prepare(
             'SELECT professional_name, registration_number FROM tmth_gp_doctor_profiles
              WHERE user_id = ? AND verified_at IS NOT NULL AND registration_number IS NOT NULL'
         );
         $profile->execute([$doctorId]);
         $doctorProfile = $profile->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (trim((string)($doctorProfile['registration_number'] ?? '')) === '') $doctorProfile = null;
         gpAudit($pdo, $doctorId, 'consultation_view', $id);
         $prescriptionTemplates = [];
         $doctorMedicines = [];
@@ -148,9 +150,6 @@ try {
                 $patientNumber = trim((string) filter_input(INPUT_POST, 'patient_number'));
                 $registerPatient = filter_input(INPUT_POST, 'register_patient') === 'yes';
             }
-            if ($gp && $linked && $registerPatient) {
-                throw new InvalidArgumentException('This appointment already has a patient. Confirm the existing card or open a different request.');
-            }
             if ($gp && !$patient) {
                 if ($registerPatient && $patientNumber !== '') {
                     throw new InvalidArgumentException('For a returning patient, untick First visit and keep their existing ID.');
@@ -179,12 +178,18 @@ try {
                 $lock = $pdo->prepare('SELECT id FROM tmth_program_requests WHERE id = ? FOR UPDATE');
                 $lock->execute([$id]);
                 $lock->fetchColumn();
-                $prior = $pdo->prepare('SELECT id FROM tmth_gp_encounters WHERE submission_key = ?');
-                $prior->execute([$submissionKey]);
-                if ($prior->fetchColumn()) {
+                $prior = $pdo->prepare('SELECT id, prescription FROM tmth_gp_encounters WHERE submission_key = ? AND doctor_id = ? AND request_id = ?');
+                $prior->execute([$submissionKey, $doctorId, $id]);
+                if ($savedVisit = $prior->fetch(PDO::FETCH_ASSOC)) {
                     $pdo->commit();
-                    header('Location: program_case.php?id=' . $id, true, 303);
+                    $destination = $savedVisit['prescription'] !== null
+                        ? 'program_prescription.php?id=' . (int)$savedVisit['id']
+                        : 'program_case.php?id=' . $id;
+                    header('Location: ' . $destination, true, 303);
                     exit;
+                }
+                if ($linked && $registerPatient) {
+                    throw new InvalidArgumentException('This appointment already has a patient. Confirm the existing card or open a different request.');
                 }
                 if ($data['prescription'] !== null) {
                     $profile = $pdo->prepare(
@@ -233,7 +238,7 @@ try {
                 );
                 $stmt->execute([$id, $_SESSION['user_id'], $decision, $data['batch'], $data['notes'], $submissionKey]);
             }
-            if ($gp && $data['prescription'] !== null && filter_input(INPUT_POST, 'next') === 'share') {
+            if ($gp && $data['prescription'] !== null) {
                 header('Location: program_prescription.php?id=' . $encounterId, true, 303);
                 exit;
             }
@@ -320,7 +325,18 @@ include __DIR__ . '/../includes/program_staff_header.php';
         </div>
     </section>
 <?php endif; ?>
-<h2><?= $gp ? 'Record consultation' : 'Record application decision' ?></h2>
+<?php if ($gp): ?>
+<section class="rx-start" id="visit">
+    <small>GENERAL PRACTICE &nbsp; / &nbsp; 02 &nbsp; · &nbsp; APPOINTMENT #<?= (int)$id ?></small>
+    <h2>Consultation &amp; prescription</h2>
+    <?php if ($doctorProfile): ?>
+        <p>Confirm patient details and clinical notes. Add medicines or type instructions, then review and save. The saved document opens for printing or email.</p>
+        <div class="rx-links"><a href="#rx-entry">Write prescription</a><a href="#rx-review">Review &amp; save</a><a href="#visit-history">Saved visits</a></div>
+    <?php else: ?>
+        <p>You can save consultation notes. To prescribe, <a href="gp_doctors.php">check your doctor profile and BMDC verification</a>.</p>
+    <?php endif; ?>
+</section>
+<?php else: ?><h2>Record application decision</h2><?php endif; ?>
 <form method="post" class="workflow-form">
     <input type="hidden" name="token" value="<?= $token ?>">
     <input type="hidden" name="nonce" value="<?= $nonce ?>">
@@ -378,7 +394,11 @@ include __DIR__ . '/../includes/program_staff_header.php';
             <?php if ($key === 'prescription'): ?><p>Verify your doctor profile before issuing prescriptions.</p><?php endif; ?>
             <?php continue; ?>
         <?php endif; ?>
-        <?php if ($gp && $key === 'prescription') require __DIR__ . '/../includes/gp_medicine_fields.php'; ?>
+        <?php if ($gp && $key === 'prescription'): ?>
+            <div id="rx-entry" class="rx-tip">Use <strong>+ Add medicine</strong> for each item, or <a href="#rx-text">type the prescription directly</a>. Only the final text below is saved.</div>
+            <?php require __DIR__ . '/../includes/gp_medicine_fields.php'; ?>
+            <span id="rx-text"></span>
+        <?php endif; ?>
         <?php if ($key === 'registration_number' && $doctorProfile): ?>
             <label>BMDC registration number (verified profile)
                 <input name="registration_number" value="<?= programEscape($values[$key]) ?>" readonly>
@@ -394,22 +414,27 @@ include __DIR__ . '/../includes/program_staff_header.php';
         <?php endif; ?>
     <?php endforeach; ?>
     <?php if ($gp && $doctorProfile): ?>
+        <section id="rx-review" class="rx-start">
+            <h3>Review before saving</h3>
+            <div data-rx-summary hidden><strong></strong><div class="rx-copy"></div></div>
+            <p>Check patient identity, allergies, current medicines, all medication instructions and follow-up. Email requires a separate action after saving.</p>
+        </section>
         <label class="gp-create-id">
             <input type="checkbox" name="prescription_reviewed" value="yes" <?= $prescriptionReviewed ? 'checked' : '' ?>>
             If issuing a prescription, I reviewed the patient, allergies, current medicines and all medication instructions.
         </label>
     <?php endif; ?>
     <div class="gp-template-actions">
-        <button type="submit">Save record</button>
+        <button type="submit" data-visit-save><?= $gp ? 'Save consultation' : 'Save record' ?></button>
         <?php if ($gp && $doctorProfile): ?>
-            <button type="submit" name="next" value="share" hidden>Save &amp; open prescription</button>
+            <button type="submit" name="next" value="share">Save &amp; open prescription</button>
         <?php endif; ?>
     </div>
 </form>
 <?php if (!$gp): ?>
     <p><a href="training_certificate.php?id=<?= (int) $id ?>">Issue or print training certificate</a></p>
 <?php endif; ?>
-<h2><?= $gp ? 'Consultation history for this request' : 'Application decision history' ?></h2>
+<h2 id="visit-history"><?= $gp ? 'Consultation history for this request' : 'Application decision history' ?></h2>
 <?php if (!$records): ?><p>No records yet.</p><?php endif; ?>
 <?php foreach (array_slice($records, 0, 50) as $record): ?>
     <article class="workflow-record">
@@ -437,7 +462,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <?php endif; ?>
 <?php if ($gp): ?>
     <script src="../assets/js/gp-patient.js?v=linked2" defer></script>
-    <script src="../assets/js/gp-entry.js?v=83" defer></script>
+    <script src="../assets/js/gp-entry.js?v=87" defer></script>
     <?php if ($doctorProfile): ?><script src="../assets/js/gp-prescription-tools.js?v=80" defer></script><?php endif; ?>
 <?php endif; ?>
 </main>

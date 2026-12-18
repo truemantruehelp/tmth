@@ -174,10 +174,24 @@ try {
     <title>TMTH GP prescription</title>
     <link rel="stylesheet" href="../assets/css/program-staff.css?v=gp3">
     <link rel="stylesheet" href="../assets/css/gp-document.css?v=1">
+    <link rel="stylesheet" href="../assets/css/gp-rx.css?v=1">
     <script defer src="../assets/js/gp-document.js"></script>
 </head>
 <body class="gp-document">
 <main class="wrap">
+    <section class="screen-only rx-start">
+        <small>GENERAL PRACTICE &nbsp; / &nbsp; 03</small>
+        <h2>Saved prescription · RX-<?= str_pad((string)$id, 6, '0', STR_PAD_LEFT) ?></h2>
+        <p>Review the patient copy below. Saving does not send an email.</p>
+        <?php if ($canEmail): ?>
+            <div class="rx-links">
+                <?php if (gpPdfReady()): ?><a href="#rx-download">Download PDF</a><a href="#rx-attachment">Email PDF</a><?php endif; ?>
+                <a href="#rx-link">Send secure link</a>
+            </div>
+        <?php else: ?>
+            <p>Delivery requires a reviewed prescription and the matching verified prescriber profile.</p>
+        <?php endif; ?>
+    </section>
     <div class="screen-only gp-doc-actions">
         <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Consultation history</a>
         <button type="button" data-print-document>Print prescription</button>
@@ -187,15 +201,16 @@ try {
     <?php if ($canEmail || $hasLink || $revoked): ?>
         <section class="screen-only prescription-email" id="prescription-email">
             <h2>Send prescription</h2>
+            <?php if ($emailError): ?><p class="notice error" role="alert"><?= programEscape($emailError) ?></p><?php endif; ?>
             <?php if ($revoked): ?><p class="notice" role="status">The previous link has been revoked.</p><?php endif; ?>
             <?php if ($canEmail): ?>
             <?php if ($pdfSent): ?><p role="status" class="notice">The mail server accepted the PDF email.</p><?php endif; ?>
             <?php if (gpPdfReady()): ?>
-            <form method="post">
+            <form id="rx-download" method="post">
                 <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
                 <button type="submit" name="action" value="download">Download PDF for review</button>
             </form>
-            <details <?= $emailError && !empty($attach) ? 'open' : '' ?>>
+            <details id="rx-attachment" open>
                 <summary style="cursor:pointer;padding:1rem 0"><strong>Email a PDF attachment</strong></summary>
                 <form method="post" class="workflow-form" action="program_prescription.php?id=<?= (int) $id ?>#prescription-email">
                     <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
@@ -213,12 +228,11 @@ try {
                 </form>
             </details>
             <?php else: ?><p>PDF export is unavailable. You can print or send a secure link.</p><?php endif; ?>
-            <h3>One-time secure link</h3>
+            <h3 id="rx-link">One-time secure link</h3>
             <p>The link expires after 48 hours and can be opened once. Sending a new link replaces the previous one.</p>
             <?php if ($deliveryCode): ?>
                 <p class="notice" role="status">The mail server accepted the link. Give the verified patient this access code separately, in person or by phone: <strong><?= programEscape($deliveryCode) ?></strong></p>
             <?php endif; ?>
-            <?php if ($emailError): ?><p class="notice error" role="alert"><?= programEscape($emailError) ?></p><?php endif; ?>
             <form class="workflow-form" method="post" action="program_prescription.php?id=<?= (int) $id ?>#prescription-email">
                 <input type="hidden" name="token" value="<?= programEscape($emailToken) ?>">
                 <label>Patient email address

@@ -67,7 +67,8 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <p><?= programEscape($doctorName) ?> · <?= $today->format('j F Y') ?> · Bangladesh time</p>
 
 <section class="doctor-actions" aria-label="Doctor tools">
-    <a class="doctor-primary" href="program_requests.php">Open GP appointments</a>
+    <a class="doctor-primary" href="program_requests.php#start-rx">Create prescription</a>
+    <a href="program_requests.php">Open GP appointments</a>
     <a href="gp_patient.php">Find a patient by ID or barcode</a>
     <a href="gp_doctors.php">Manage my doctor profile</a>
     <a href="gp_referrals.php">Government hospital referrals</a>
@@ -117,7 +118,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
                             <td><?= $recordedAt->format('j M, g:i a') ?></td>
                             <td><?= programEscape($record['follow_up'] ?? '—') ?></td>
                             <td>
-                                <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Consultation history</a>
+                                <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">New consultation or prescription</a>
                                 <?php if ($record['has_prescription']): ?>
                                     <br><a href="program_prescription.php?id=<?= (int) $record['id'] ?>">Open prescription</a>
                                 <?php endif; ?>

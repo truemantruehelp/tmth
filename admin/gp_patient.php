@@ -77,7 +77,7 @@ require '../includes/program_staff_header.php';
     <?php foreach (array_slice($records, 0, 50) as $record): ?>
         <article class="workflow-record">
             <h3><?= programEscape($record['doctor_name']) ?></h3>
-            <p><?= programEscape($record['created_at']) ?> · <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Open appointment #<?= (int) $record['request_id'] ?></a></p>
+            <p><?= programEscape($record['created_at']) ?> · <a href="program_case.php?id=<?= (int) $record['request_id'] ?>">Write prescription · appointment #<?= (int) $record['request_id'] ?></a></p>
             <dl>
                 <?php foreach (['history' => 'Symptoms and history', 'allergies' => 'Allergies and reactions',
                     'current_medicines' => 'Current medicines', 'assessment' => 'Clinical assessment',
