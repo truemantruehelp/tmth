@@ -1,0 +1,35 @@
+@media screen {
+    .rx-start, .rx-tip {
+        padding:clamp(1rem,3vw,1.65rem);
+        border:1px solid #bddcd6;
+        border-left:5px solid #087564;
+        border-radius:16px;
+        background:linear-gradient(115deg,#effaf6,#f5f9fc);
+        color:#143942;
+        margin:1rem 0;
+        overflow-wrap:anywhere;
+    }
+    .rx-start small { color:#21645d; font-weight:700; letter-spacing:.05em; }
+    .rx-start :is(h2,h3) { margin:.45rem 0; line-height:1.3; }
+    .rx-start p { margin:.6rem 0; max-width:72ch; }
+    .rx-start summary { cursor:pointer; font-weight:700; padding:.7rem 0; color:#005e54; }
+    .rx-start input,.prescription-email input[type=email] {
+        font:inherit; width:100%; box-sizing:border-box; padding:.8rem;
+        border:1px solid #759892; border-radius:9px;
+    }
+    .rx-links,.gp-document .gp-doc-actions { display:flex; gap:.65rem; flex-wrap:wrap; align-items:center; margin-top:1rem; }
+    .rx-links a,.gp-document .gp-doc-actions a {
+        background:white; color:#07594c; border:1px solid #88b5ab;
+        padding:.65rem 1rem; border-radius:9px; text-decoration:none; font-weight:650;
+    }
+    .rx-links a:first-child,.rx-links a:hover,.gp-document .gp-doc-actions a:hover {
+        background:#086754; color:white;
+    }
+    .rx-copy { white-space:pre-wrap; background:white; padding:1rem; margin:.7rem 0; border-radius:10px; line-height:1.65; }
+    .gp-visit :is(#rx-review,#rx-entry),#rx-download,#rx-link,#rx-attachment { scroll-margin-top:24px; }
+    #rx-attachment { margin:1.2rem 0; border-block:1px solid #d1dfdc; padding-bottom:1rem; }
+    .gp-document .prescription-email .workflow-form { min-width:0; grid-template-columns:minmax(0,1fr); }
+    .gp-visit .visit-card,.gp-visit button,.rx-start button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+    .gp-visit .gp-template-actions [value=share] { background:#00604f; border-radius:9px; font-size:1.05rem; padding:.85rem 1.25rem; }
+    .gp-visit #rx-text { height:0; }
+}

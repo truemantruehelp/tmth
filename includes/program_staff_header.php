@@ -13,6 +13,9 @@ $staffUrl = static function (string $path) use ($staffSiteDirectory): string {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= programEscape($pageTitle) ?> | TMTH staff</title>
     <link rel="stylesheet" href="<?= $staffUrl('assets/css/program-staff.css?v=gp80') ?>">
+    <?php if (($access ?? null) === 'gp'): ?>
+    <link rel="stylesheet" href="<?= $staffUrl('assets/css/gp-rx.css?v=1') ?>">
+    <?php endif; ?>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -22,6 +25,7 @@ $staffUrl = static function (string $path) use ($staffSiteDirectory): string {
         <nav aria-label="Staff navigation">
             <?php if (($access ?? null) === 'gp'): ?>
                 <a href="<?= $staffUrl('admin/gp_dashboard.php') ?>">Doctor dashboard</a>
+                <a href="<?= $staffUrl('admin/program_requests.php#start-rx') ?>">Create prescription</a>
             <?php endif; ?>
             <?php if (in_array(($access ?? null), ['gp', 'training', 'admin'], true)): ?><a href="<?= $staffUrl('admin/program_requests.php') ?>">Requests</a><?php endif; ?>
             <?php if (!empty($canManageApplicantStories)): ?><a href="<?= $staffUrl('new_applicant_stories.php') ?>">New Applicant Stories</a><?php endif; ?>
