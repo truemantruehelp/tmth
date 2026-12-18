@@ -30,7 +30,7 @@ $staffUrl = static function (string $path) use ($staffSiteDirectory): string {
             <?php if (in_array(($access ?? null), ['gp', 'training', 'admin'], true)): ?><a href="<?= $staffUrl('admin/program_requests.php') ?>">Requests</a><?php endif; ?>
             <?php if (!empty($canManageApplicantStories)): ?><a href="<?= $staffUrl('new_applicant_stories.php') ?>">New Applicant Stories</a><?php endif; ?>
             <?php if (($access ?? null) === 'gp'): ?>
-                <a href="<?= $staffUrl('admin/gp_patient.php') ?>">Patient lookup</a>
+                <a href="<?= $staffUrl('admin/gp_patient.php') ?>">Patient dashboard</a>
                 <a href="<?= $staffUrl('admin/gp_doctors.php') ?>">My doctor profile</a>
             <?php endif; ?>
             <?php if (!empty($isProgrammeAdmin)): ?>
