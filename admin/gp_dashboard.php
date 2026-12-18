@@ -69,7 +69,7 @@ include __DIR__ . '/../includes/program_staff_header.php';
 <section class="doctor-actions" aria-label="Doctor tools">
     <a class="doctor-primary" href="program_requests.php#start-rx">Create prescription</a>
     <a href="program_requests.php">Open GP appointments</a>
-    <a href="gp_patient.php">Find a patient by ID or barcode</a>
+    <a href="gp_patient.php">Patient dashboard</a>
     <a href="gp_doctors.php">Manage my doctor profile</a>
     <a href="gp_referrals.php">Government hospital referrals</a>
 </section>
