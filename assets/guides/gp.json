@@ -1,0 +1,38 @@
+{
+ "patient": {
+ "title":["Patient guide","রোগীর নির্দেশিকা"],
+ "link":"programs.php?program=gp#request",
+ "steps":[
+ ["Request a GP appointment","অ্যাপয়েন্টমেন্টের অনুরোধ করুন","On tmth.online, open Services and choose GP care & skills training. Select অ্যাপয়েন্টমেন্টের অনুরোধ করুন. Enter your name and Bangladesh mobile number, then select অনুরোধ জমা দিন.","tmth.online থেকে Services খুলে GP care & skills training বেছে নিন। অ্যাপয়েন্টমেন্টের অনুরোধ করুন চাপুন। নাম ও বাংলাদেশের মোবাইল নম্বর লিখে অনুরোধ জমা দিন চাপুন।"],
+ ["Wait for confirmation","সময় নিশ্চিত করুন","Look for the confirmation message. TMTH will contact you to agree on a time. If you already have a patient card, bring it to the visit.","অনুরোধ গ্রহণের বার্তা দেখুন। সময় ঠিক করতে টিএমটিএইচ আপনার সঙ্গে যোগাযোগ করবে। আগের রোগী কার্ড থাকলে সঙ্গে নিন।"],
+ ["Confirm your identity","নিজের তথ্য মিলিয়ে নিন","Check your name and date of birth with the doctor. On your first visit, ask for your 12-digit Patient ID. Keep it for future visits.","চিকিৎসকের সঙ্গে নাম ও জন্মতারিখ মিলিয়ে নিন। প্রথমবার ১২ সংখ্যার Patient ID চেয়ে নিন। পরেরবারের জন্য এটি সংরক্ষণ করুন।"],
+ ["Choose how to receive your prescription","প্রেসক্রিপশন নেওয়ার উপায় বেছে নিন","Ask for a printout, PDF attachment or one-time link. Confirm your email address. For a secure link, get the separate 12-character access code from your doctor.","প্রিন্ট কপি, ইমেইলে PDF বা একবার ব্যবহারযোগ্য লিংক চাইতে পারেন। ইমেইল ঠিকানা মিলিয়ে নিন। লিংকের জন্য চিকিৎসকের কাছ থেকে আলাদাভাবে ১২ অক্ষরের কোড নিন।"],
+ ["Open and save your copy","কপি ডাউনলোড করুন","Open the emailed link within 48 hours, enter the code and choose Open prescription. Select Print or save as PDF before closing. If the link expires or has been used, ask your doctor for a new one.","৪৮ ঘণ্টার মধ্যে ইমেইলের লিংক খুলে কোড লিখুন। Open prescription চাপুন। বন্ধ করার আগে Print or save as PDF দিয়ে কপি রাখুন। মেয়াদ শেষ হলে বা লিংক ব্যবহার হয়ে গেলে চিকিৎসকের কাছে নতুন লিংক চান।"]
+ ],
+ "tip":["Your Patient ID and access code are different. Keep both private. For a missing email, check Spam and confirm the address with your doctor.","Patient ID ও প্রেসক্রিপশনের কোড আলাদা। দুটিই গোপন রাখুন। ইমেইল না এলে স্প্যাম ফোল্ডার দেখুন এবং চিকিৎসকের সঙ্গে ঠিকানা মিলিয়ে নিন।"]
+ },
+ "doctor": {
+ "title":["Doctor guide","চিকিৎসকের নির্দেশিকা"],
+ "link":"admin/gp_dashboard.php",
+ "steps":[
+ ["Open the correct appointment","সঠিক অ্যাপয়েন্টমেন্ট খুলুন","Sign in and choose Create prescription. Select the booked appointment or expand Walk-in patient without an appointment. Enter the name and mobile number, then select Create appointment & continue.","লগইন করে Create prescription চাপুন। তালিকা থেকে অ্যাপয়েন্টমেন্ট খুলুন। সরাসরি আসা রোগীর জন্য Walk-in patient খুলে নাম ও মোবাইল দিয়ে Create appointment & continue চাপুন।"],
+ ["Verify the patient and consent","পরিচয় ও সম্মতি যাচাই করুন","Choose First visit only for a new patient. Otherwise enter or scan the 12-digit ID and select Find patient, or confirm the linked card. Check the name and birth date before confirming identity and consent.","শুধু নতুন রোগীর জন্য First visit দিন। পুরোনো রোগীর ১২ সংখ্যার আইডি লিখে বা স্ক্যান করে Find patient চাপুন। কার্ড যুক্ত থাকলে তথ্য মিলিয়ে নিন। নাম, জন্মতারিখ ও সম্মতি যাচাই করুন।"],
+ ["Record the visit","পরামর্শের তথ্য লিখুন","Record allergies and current medicines. Select symptoms and add them to history. Complete your assessment and recommendations. Use a template if helpful and add the finished notes to the consultation.","অ্যালার্জি ও চলমান ওষুধ লিখুন। উপসর্গ বেছে ইতিহাসে যোগ করুন। মূল্যায়ন ও পরামর্শ লিখুন। টেমপ্লেট ব্যবহার করলে লেখা শেষে Add to consultation চাপুন।"],
+ ["Review and save","যাচাই করে সংরক্ষণ করুন","Use + Add medicine for each item or type directly in the prescription field. Check the final text and follow-up date. Tick the review confirmation, then choose Save & open prescription.","প্রতিটি ওষুধের জন্য + Add medicine চাপুন অথবা সরাসরি প্রেসক্রিপশন লিখুন। চূড়ান্ত লেখা ও পরবর্তী তারিখ যাচাই করে রিভিউতে টিক দিন। Save & open prescription চাপুন।"],
+ ["Print, email or return later","প্রিন্ট বা ইমেইল করুন","Choose Print prescription or Download PDF. For email, confirm the recipient and consent before sending. Give secure-link codes separately. Use Patient dashboard to find the history and follow-up date.","Print prescription বা Download PDF বেছে নিন। ইমেইলের আগে প্রাপক ও সম্মতি নিশ্চিত করুন। নিরাপদ লিংকের কোড আলাদাভাবে দিন। Patient dashboard থেকে ইতিহাস ও পরবর্তী তারিখ দেখুন।"]
+ ],
+ "tip":["Saving does not send email. If prescribing is unavailable, check My doctor profile and ask the administrator to verify your BMDC registration.","সংরক্ষণ করলে ইমেইল যায় না। প্রেসক্রিপশন লেখা না গেলে My doctor profile দেখুন এবং প্রশাসককে বিএমডিসি নিবন্ধন যাচাই করতে বলুন।"]
+ },
+ "admin": {
+ "title":["Administrator guide","প্রশাসকের নির্দেশিকা"],
+ "link":"admin/index.php",
+ "steps":[
+ ["Review a doctor application","চিকিৎসকের আবেদন দেখুন","Sign in as an administrator and open Doctor applications. Select a pending application. Match the applicant’s name and registration number against BMDC records.","প্রশাসক হিসেবে লগইন করে Doctor applications খুলুন। অপেক্ষমাণ আবেদন বেছে আবেদনকারীর নাম ও নিবন্ধন নম্বর বিএমডিসির তথ্যের সঙ্গে মিলিয়ে নিন।"],
+ ["Grant access after verification","যাচাই শেষে অনুমতি দিন","After verification, tick the BMDC confirmation and select Approve and grant GP access. If information is missing, use the private message option to request clarification before deciding.","যাচাই শেষে বিএমডিসি নিশ্চিতকরণে টিক দিয়ে Approve and grant GP access চাপুন। তথ্য অসম্পূর্ণ হলে সিদ্ধান্ত নেওয়ার আগে ব্যক্তিগত বার্তায় সঠিক তথ্য চেয়ে নিন।"],
+ ["Check the doctor profile","চিকিৎসকের প্রোফাইল দেখুন","Open Doctor directory and locate the account. Review the professional name and registration. Confirm verification only after checking the record. Select Save doctor profile and check for Verified.","Doctor directory থেকে চিকিৎসকের অ্যাকাউন্ট খুলুন। নাম ও নিবন্ধন যাচাই করে নিশ্চিতকরণে টিক দিন। Save doctor profile চাপুন এবং Verified দেখা যাচ্ছে কি না দেখুন।"],
+ ["Manage appointment requests","অ্যাপয়েন্টমেন্টের অনুরোধ দেখুন","Open GP and training requests. Filter by GP appointments and status, then select Apply filters. After contacting the applicant, update the status and select Save on that row.","GP and training requests খুলুন। GP appointments ও স্ট্যাটাস বাছাই করে Apply filters চাপুন। যোগাযোগের পর সংশ্লিষ্ট সারির স্ট্যাটাস বদলে Save চাপুন।"],
+ ["Send the right message","সঠিক প্রাপক বেছে নিন","Use Doctor inbox to review messages. Choose Publish private message for one doctor. Only use Publish to all doctors for a general announcement after checking the audience.","Doctor inbox থেকে বার্তা দেখুন। একজন চিকিৎসকের জন্য Publish private message ব্যবহার করুন। সাধারণ ঘোষণার ক্ষেত্রে প্রাপকের তালিকা যাচাই করে Publish to all doctors চাপুন।"]
+ ],
+ "tip":["Leave clinical notes and prescriptions to the treating doctor. Keep patient details out of announcements and training examples.","চিকিৎসার নোট ও প্রেসক্রিপশন সংশ্লিষ্ট চিকিৎসক লিখবেন। ঘোষণা বা প্রশিক্ষণের উদাহরণে রোগীর ব্যক্তিগত তথ্য দেবেন না।"]
+ }
+}

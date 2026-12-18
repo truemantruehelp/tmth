@@ -265,6 +265,7 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
     <a href="board_committee.php" class="menu-item"><i class="fas fa-users"></i><span class="menu-text">Board Committee</span></a>
     <a href="funding.php" class="menu-item"><i class="fas fa-hand-holding-heart"></i><span class="menu-text">Funding Opportunities</span></a>
     <a href="reports.php" class="menu-item"><i class="fas fa-chart-bar"></i><span class="menu-text">Reports</span></a>
+    <a href="../how-to-use.php?guide=admin" class="menu-item"><i class="fas fa-book-open"></i><span class="menu-text">How to use TMTH</span></a>
     <a href="program_requests.php" class="menu-item"><i class="fas fa-list"></i><span class="menu-text">GP and training requests</span></a>
     <a href="gp_doctors.php" class="menu-item"><i class="fas fa-user-md"></i><span class="menu-text">Doctor directory</span></a>
     <a href="gp_enrollments.php" class="menu-item"><i class="fas fa-clipboard-list"></i><span class="menu-text">Doctor applications</span></a>
