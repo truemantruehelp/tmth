@@ -9,9 +9,31 @@ $tmthNavActive = static function (string $page) use ($tmthCurrentPage): string {
     return $tmthCurrentPage === $page ? ' aria-current="page"' : '';
 };
 ?>
+<style>
+.tmth-site-header .tmth-mobile-gift {display:none}
+@media screen and (max-width:960px) {
+    .tmth-site-header .tmth-nav-wrap {gap:.45rem}
+    .tmth-site-header .tmth-mobile-gift {
+        display:inline-flex;
+        margin-left:auto;
+        padding:0 .75rem;
+        min-height:44px;
+        box-sizing:border-box;
+    }
+    .tmth-nav-menu .tmth-donate-link {display:none}
+}
+@media screen and (max-width:460px) {
+    .tmth-site-header .tmth-nav-toggle span:last-child {display:none}
+    .tmth-site-header .tmth-brand-name small {display:none}
+}
+@media screen and (max-width:365px) {
+    .tmth-site-header .tmth-brand-name {display:none}
+}
+</style>
 <header class="tmth-site-header"><div class="tmth-nav-wrap">
 <a class="tmth-brand" href="<?= $tmthNavUrl('index.php') ?>" aria-label="True Man True Help home"><img src="<?= $tmthNavUrl('assets/images/tmth-mark.png') ?>" width="46" height="46" alt="" style="display:block; flex:none"><span class="tmth-brand-name">TRUE MAN TRUE HELP<small>SUPPORT · DIGNITY · OPPORTUNITY</small></span></a>
-<button class="tmth-nav-toggle" type="button" aria-expanded="false" aria-controls="tmth-main-menu"><span class="tmth-menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>Menu</span></button>
+<a class="tmth-donate-link tmth-mobile-gift" href="<?= $tmthNavUrl('donate/') ?>">Donate</a>
+<button class="tmth-nav-toggle" aria-label="Menu" type="button" aria-expanded="false" aria-controls="tmth-main-menu"><span class="tmth-menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>Menu</span></button>
 <div class="tmth-nav-menu" id="tmth-main-menu"><ul class="tmth-nav-links">
 <li><a class="tmth-nav-link" href="<?= $tmthNavUrl('index.php') ?>"<?= $tmthNavActive('index.php') ?>>Home</a></li>
 <li><details class="tmth-nav-group"><summary>Explore <span aria-hidden="true">⌄</span></summary><div class="tmth-nav-dropdown">
