@@ -1,0 +1,43 @@
+body {margin:0;background:#f6f7f1;color:#123f35;font:16px/1.5 system-ui,sans-serif}
+* {box-sizing:border-box}
+.giving {width:min(1100px,92%);margin:clamp(24px,4vw,56px) auto 120px}
+.giving header {display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:26px}
+.giving header a {border:1px solid #a4b9ae;border-radius:30px;padding:8px 18px}
+.giving a {color:#14634c;font-weight:700;text-decoration:none}
+.giving a:hover {text-decoration:underline}
+.giving small {letter-spacing:.1em;font-weight:700;font-size:12px}
+.giving :is(h1,h2,h3) {margin:4px 0;line-height:1.18}
+.giving h1 {font:600 clamp(30px,4vw,50px)/1.12 Georgia,serif;letter-spacing:-.025em}
+.giving h2 {font-size:27px}
+.giving section,.funds {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.giving :is(article,form) {background:white;overflow:hidden;border:1px solid #dce5dc;border-radius:22px;display:flex;flex-direction:column}
+.giving article div,.giving form {padding:clamp(20px,3vw,36px)}
+.giving article img {width:100%;height:165px;object-fit:cover}
+.giving section article {background:#123f35;color:white}
+.giving section img {height:300px;flex:1;min-height:0}
+.giving section article :is(a,small) {color:#ffda90}
+.giving form {box-shadow:0 10px 36px #123f350a}
+.giving label {margin:15px 0 5px;font-weight:650;font-size:14px}
+.giving :is(input,select,button) {width:100%;min-width:0;padding:11px;border:1px solid #bdcec4;border-radius:10px;background:white;color:inherit;font:inherit}
+.giving button {font-weight:650;cursor:pointer}
+.presets:not([hidden]) {display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px}
+.giving .presets button {padding:10px 2px;font-size:15px}
+.giving button:is(:hover,[aria-pressed=true]) {background:#d9f3e3;border-color:#14634c}
+.giving button[type=submit] {background:#14634c;color:white;margin-top:18px;padding:14px}
+.giving button[type=submit]:hover {background:#123f35}
+.giving form p,.funds p,.funds span {font-size:14px;color:#50645b;margin-bottom:0}
+#all {margin:48px 0 20px}
+.funds {grid-template-columns:repeat(3,minmax(0,1fr))}
+.funds article div {padding:22px;display:flex;flex:1;flex-direction:column}
+.funds p {margin:10px 0 20px}
+.funds article :is(a,span) {margin-top:auto}
+body #tmth-chat-launch {bottom:12px}
+@media(max-width:760px){
+    .giving section,.funds {grid-template-columns:100%}
+    .giving section article {display:block}
+    .giving section img {height:130px}
+    .giving section article div {padding:16px 20px}
+    .giving h2 {font-size:22px}
+    .giving section p {margin:8px 0;font-size:14px}
+    .giving header a {padding:6px 12px}
+}
