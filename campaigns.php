@@ -53,6 +53,18 @@ try {
 }
 
 $categories = getCategoryHierarchy();
+$donationCategories = [];
+if (!$category_id && !$parent_category_id) {
+    $counts = array_count_values(array_map('intval', array_column($campaigns, 'category_id')));
+    foreach ($categories as $parent) {
+        foreach (array_merge([$parent], $parent['children']) as $category) {
+            $id = (int) $category['id'];
+            if (!empty($counts[$id])) {
+                $donationCategories[$id] = $category;
+            }
+        }
+    }
+}
 
 include 'includes/header.php';
 ?>
@@ -82,6 +94,22 @@ include 'includes/header.php';
 <!-- Campaigns Section -->
 <section class="campaigns-section py-4">
     <div class="container">
+        <?php if ($donationCategories): ?>
+        <nav aria-labelledby="donation-categories" class="mb-4">
+            <h3 id="donation-categories" class="h4">Choose a cause</h3>
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3">
+                <?php foreach ($donationCategories as $id => $category): ?>
+                <div class="col">
+                    <a class="card h-100 p-3 text-decoration-none shadow-sm" href="campaigns.php?category=<?= $id ?>">
+                        <strong class="text-primary mb-1"><?= htmlspecialchars($category['name'], ENT_QUOTES, 'UTF-8') ?></strong>
+                        <span class="small text-muted mb-2"><?= htmlspecialchars($category['description'] ?? '', ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="mt-auto">View <?= $counts[$id] ?> <?= $counts[$id] === 1 ? 'campaign' : 'campaigns' ?> →</span>
+                    </a>
+                </div>
+                <?php endforeach; ?>
+            </div>
+        </nav>
+        <?php endif; ?>
         <!-- Mobile Filter Toggle -->
         <div class="d-lg-none mb-4" data-aos="fade-down">
             <button class="btn btn-primary w-100 d-flex align-items-center justify-content-between" 
@@ -116,9 +144,10 @@ include 'includes/header.php';
                             </a>
                             <?php foreach($categories as $parent): ?>
                             <div class="parent-category">
-                                <div class="list-group-item list-group-item-light fw-bold text-primary py-2">
+                                <a href="campaigns.php?category=<?= (int) $parent['id'] ?>"
+                                   class="list-group-item list-group-item-action fw-bold py-2 <?= $category_id == $parent['id'] ? 'active' : 'list-group-item-light text-primary' ?>">
                                     <i class="fas fa-folder me-2"></i><?php echo htmlspecialchars($parent['name']); ?>
-                                </div>
+                                </a>
                                 <?php foreach($parent['children'] as $child): ?>
                                 <a href="campaigns.php?category=<?php echo $child['id']; ?>" 
                                    class="list-group-item list-group-item-action d-flex align-items-center ps-4 category-link <?php echo $category_id == $child['id'] ? 'active' : ''; ?>"
