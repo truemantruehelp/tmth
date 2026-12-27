@@ -67,14 +67,10 @@
     const panel = document.getElementById('tmth-side-chat');
     const close = panel.querySelector('button');
     const frame = panel.querySelector('iframe');
-    const storageKey = 'tmth-chat-greeting-seen';
     let opener = null;
-    let welcomeTimer;
 
     function openPanel(trigger) {
-        clearTimeout(welcomeTimer);
         opener = trigger;
-        try { sessionStorage.setItem(storageKey, '1'); } catch {}
         if (!frame.hasAttribute('src')) frame.src = frame.dataset.src;
         panel.setAttribute('data-open', '');
         panel.removeAttribute('aria-hidden');
@@ -106,13 +102,6 @@
     document.addEventListener('keydown', onEscape);
     frame.addEventListener('load', () => frame.contentDocument?.addEventListener('keydown', onEscape));
 
-    try {
-        if (!sessionStorage.getItem(storageKey)) {
-            welcomeTimer = setTimeout(() => {
-                if (document.activeElement !== document.body || document.visibilityState !== 'visible') return;
-                openPanel(null);
-            }, 1600);
-        }
-    } catch {}
+
 })();
 </script>
