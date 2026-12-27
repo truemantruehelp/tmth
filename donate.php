@@ -53,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $email_or_phone = trim($_POST['email_or_phone'] ?? '');
     $payment_method = $_POST['payment_method'] ?? 'cash';
     $message = trim($_POST['message'] ?? '');
+    $onBehalf = is_string($_POST['on_behalf'] ?? '') ? trim($_POST['on_behalf'] ?? '') : null;
     $is_anonymous = isset($_POST['is_anonymous']) ? true : false;
     $transaction_id = trim($_POST['transaction_id'] ?? '');
     
@@ -64,6 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $error = "Please enter your name!";
     } elseif (empty($email_or_phone)) {
         $error = "Please provide your email or phone number!";
+    } elseif ($onBehalf === null || !preg_match('/\A[^\p{Cc}]{0,100}\z/u', $onBehalf)) {
+        $error = "Enter a name of up to 100 characters on one line.";
     } elseif ($amount <= 0) {
         $error = "Invalid donation amount!";
     } elseif ($payment_method == 'bikash' && empty($transaction_id)) {
@@ -118,6 +121,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             // Set status based on payment method
             $status = ($payment_method == 'bikash') ? 'pending' : 'completed';
             
+            // Keep the actual donor and account unchanged for dedicated gifts.
+            if ($onBehalf !== '') {
+                $message = 'On behalf of: ' . $onBehalf . ($message !== '' ? "\nReference: " . $message : '');
+            }
+
             // Create donation record
             $donation_id = createDonation(
                 $campaign_id, 
@@ -209,6 +217,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                         <?php echo ($_SESSION['payment_method'] == 'bikash') ? 'Donation Pending Verification' : 'Donation Successful!'; ?>
                                     </h4>
                                     <p class="mb-0"><?php echo $success; ?></p>
+                                    <?php if ($onBehalf !== ''): ?>
+                                        <p class="mb-0">On behalf of <?= htmlspecialchars($onBehalf, ENT_QUOTES, 'UTF-8') ?></p>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
@@ -437,6 +448,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                                         </div>
                                     <?php endif; ?>
                                     
+                                    <div class="mt-3">
+                                        <label for="onBehalf" class="form-label">Donate on behalf of (optional)</label>
+                                        <input class="form-control" id="onBehalf" name="on_behalf" maxlength="100"
+                                               autocomplete="off" aria-describedby="behalfHelp"
+                                               value="<?= htmlspecialchars($onBehalf ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                        <div id="behalfHelp" class="form-text">Enter a person’s name to dedicate this gift. The name will be saved in the donation record, even for anonymous gifts.</div>
+                                    </div>
+
                                     <div class="mt-3">
                                         <div class="form-floating">
                                             <textarea class="form-control" name="message" 

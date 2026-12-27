@@ -7,7 +7,7 @@ $campaign_id = $_GET['id'] ?? 0;
 
 try {
     $stmt = $pdo->prepare("
-        SELECT c.*, cat.name as category_name, parent.name as parent_category_name
+        SELECT c.*, cat.name as category_name, cat.description as category_description, parent.name as parent_category_name
         FROM campaigns c 
         LEFT JOIN categories cat ON c.category_id = cat.id 
         LEFT JOIN categories parent ON cat.parent_id = parent.id 
@@ -154,6 +154,14 @@ if (isset($campaign['end_date']) && $campaign['end_date'] != '0000-00-00') {
                             </div>
                         </div>
 
+                        <?php if (trim($campaign['category_description'] ?? '') !== ''): ?>
+                            <details class="mt-4 p-3 bg-light rounded" open>
+                                <summary class="fw-bold text-primary">What this fund supports</summary>
+                                <p class="mt-2 mb-1 fw-bold"><?= htmlspecialchars($campaign['category_name'], ENT_QUOTES, 'UTF-8') ?></p>
+                                <p class="mb-0"><?= nl2br(htmlspecialchars($campaign['category_description'], ENT_QUOTES, 'UTF-8')) ?></p>
+                            </details>
+                        <?php endif; ?>
+
                         <!-- Campaign Details -->
                         <div class="campaign-details-grid mt-5">
                             <div class="row g-3">
@@ -269,6 +277,12 @@ if (isset($campaign['end_date']) && $campaign['end_date'] != '0000-00-00') {
                                     <button type="button" class="btn btn-outline-primary w-100 donation-amount" data-amount="10000">
                                         ৳10000
                                     </button>
+                                </div>
+                                <div class="col-6">
+                                    <button type="button" class="btn btn-outline-primary w-100 donation-amount" data-amount="50000">৳50,000</button>
+                                </div>
+                                <div class="col-6">
+                                    <button type="button" class="btn btn-outline-primary w-100" id="otherAmount" aria-controls="customAmount">Other</button>
                                 </div>
                             </div>
                         </div>
@@ -613,6 +627,12 @@ document.addEventListener('DOMContentLoaded', function() {
             btn.classList.remove('active', 'btn-primary');
             btn.classList.add('btn-outline-primary');
         });
+    });
+
+    document.getElementById('otherAmount').addEventListener('click', () => {
+        customAmountInput.value = '';
+        customAmountInput.dispatchEvent(new Event('input'));
+        customAmountInput.focus();
     });
 
     // Share buttons functionality
