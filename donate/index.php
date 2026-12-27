@@ -98,6 +98,7 @@ $link = static fn($id, $lang) => '/donate/?' . http_build_query(['fund'=>$id, 'l
 <?php endforeach ?>
 </div>
 </main>
+<?php include 'includes/newsletter_form.php'; ?>
 <?php include 'includes/chat_widget.php'; ?>
 <script>
 const fundSelect = document.querySelector('#fund');

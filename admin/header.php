@@ -270,6 +270,7 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
     <a href="gp_doctors.php" class="menu-item"><i class="fas fa-user-md"></i><span class="menu-text">Doctor directory</span></a>
     <a href="gp_enrollments.php" class="menu-item"><i class="fas fa-clipboard-list"></i><span class="menu-text">Doctor applications</span></a>
     <a href="gp_service_certificates.php" class="menu-item"><i class="fas fa-certificate"></i><span class="menu-text">Doctor service certificates</span></a>
+    <a href="newsletter.php" class="menu-item"><i class="fas fa-envelope"></i><span class="menu-text">Newsletter</span></a>
     <a href="discord_notifications.php" class="menu-item"><i class="fab fa-discord"></i><span class="menu-text">Discord announcements</span></a>
     <a href="users.php" class="menu-item"><i class="fas fa-users"></i><span class="menu-text">Users</span></a>
     <a href="site_settings.php" class="menu-item <?php echo basename($_SERVER['PHP_SELF'])=='site_settings.php'?'active':''; ?>"><i class="fas fa-cog"></i><span class="menu-text">Site Settings</span></a>

@@ -1,6 +1,7 @@
 <?php
 // includes/footer.php
 ?>
+<?php include __DIR__ . '/newsletter_form.php'; ?>
 <!-- Footer Section -->
 <footer class="footer-section" id="footer-contact">
     <!-- Main Footer -->
