@@ -58,3 +58,25 @@ function tmthCampaignIllustration(array $campaign): string
 
     return 'assets/images/our-story.jpg';
 }
+
+/** Use the same artwork on cause cards and their filtered campaign pages. */
+function tmthDonationCover(string $name): string
+{
+    $file = match (strtolower(trim($name))) {
+        'regular donation fund' => 'tmth-community-support.webp',
+        'sadaqah jariyah fund' => 'campaign-fallbacks/water.webp',
+        'winter appeal' => 'campaign-fallbacks/winter.webp',
+        'mosques and islamic centres' => 'campaign-fallbacks/madrasa.webp',
+        'zakat fund' => 'campaign-fallbacks/food.webp',
+        'skill development' => 'campaign-fallbacks/sewing.webp',
+        'general fund' => 'home-causes/medicine.webp',
+        'emergency relief' => 'slider/home-slider-2.jpg',
+        'student scholarships' => 'home-causes/books.webp',
+        'self-reliance fund' => 'slider/home-slider-4.jpg',
+        'tree plantation fund' => 'home-causes/environment.webp',
+        'iftar fund' => 'campaigns/campaign_1761505806_68fe720e080d5.jpg',
+        'qurbani for all' => 'campaign-fallbacks/livelihood.webp',
+        default => null,
+    };
+    return $file ? 'assets/images/' . $file : tmthCampaignIllustration(['title' => $name]);
+}

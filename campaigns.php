@@ -100,10 +100,14 @@ include 'includes/header.php';
             <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3">
                 <?php foreach ($donationCategories as $id => $category): ?>
                 <div class="col">
-                    <a class="card h-100 p-3 text-decoration-none shadow-sm" href="campaigns.php?category=<?= $id ?>">
-                        <strong class="text-primary mb-1"><?= htmlspecialchars($category['name'], ENT_QUOTES, 'UTF-8') ?></strong>
-                        <span class="small text-muted mb-2"><?= htmlspecialchars($category['description'] ?? '', ENT_QUOTES, 'UTF-8') ?></span>
-                        <span class="mt-auto">View <?= $counts[$id] ?> <?= $counts[$id] === 1 ? 'campaign' : 'campaigns' ?> →</span>
+                    <a class="card cause-card h-100 overflow-hidden text-decoration-none shadow-sm" href="campaigns.php?category=<?= $id ?>">
+                        <img class="cause-photo" src="<?= htmlspecialchars(tmthDonationCover($category['name']), ENT_QUOTES, 'UTF-8') ?>"
+                             alt="" loading="lazy" decoding="async">
+                        <span class="card-body d-flex flex-column">
+                            <strong class="text-primary mb-1"><?= htmlspecialchars($category['name'], ENT_QUOTES, 'UTF-8') ?></strong>
+                            <span class="small text-muted mb-2"><?= htmlspecialchars($category['description'] ?? '', ENT_QUOTES, 'UTF-8') ?></span>
+                            <span class="mt-auto">View <?= $counts[$id] ?> <?= $counts[$id] === 1 ? 'campaign' : 'campaigns' ?> →</span>
+                        </span>
                     </a>
                 </div>
                 <?php endforeach; ?>
@@ -192,7 +196,7 @@ include 'includes/header.php';
                 <?php if(empty($campaigns)): ?>
                     <div class="empty-state text-center py-5">
                         <?php if ($current_category !== 'All Campaigns'): ?>
-                            <?php [$categoryCover] = tmthCampaignCover(['title' => $current_category]); ?>
+                            <?php $categoryCover = tmthDonationCover($current_category); ?>
                             <img src="<?= htmlspecialchars($categoryCover, ENT_QUOTES, 'UTF-8') ?>"
                                  alt="" class="campaign-category-cover mb-4" decoding="async">
                         <?php else: ?>
@@ -312,6 +316,20 @@ include 'includes/header.php';
 </section>
 
 <style>
+.cause-card {
+    border-radius: 1rem;
+    border: 1px solid #dce8e4;
+    color: #086853;
+}
+.cause-card:hover, .cause-card:focus-visible {
+    border-color: #086853;
+    color: #064c3e;
+}
+.cause-photo {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
 .campaign-category-cover {
     width: min(100%, 23rem);
     aspect-ratio: 16 / 9;
