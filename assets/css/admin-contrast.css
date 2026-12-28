@@ -1,0 +1,49 @@
+/* Keep paired foregrounds and surfaces independent of individual page themes. */
+html body {
+    background: #f3f6fa;
+    color: #18273b;
+    --bs-secondary-color: #48586c;
+    --primary-gradient: linear-gradient(135deg,#34439b,#543381);
+    --success-gradient: linear-gradient(135deg,#075b50,#076448);
+    --info-gradient: linear-gradient(135deg,#134877,#075969);
+    --warning-gradient: linear-gradient(135deg,#853805,#924315);
+}
+#sidebar, body .topbar, body .dropdown-menu {
+    --muted: #e2eaf6;
+    background: #14253c;
+    color: #fff;
+}
+#sidebar .menu-item, .topbar .top-action-btn, body .dropdown-menu .dropdown-item {
+    color: #f5f9ff;
+}
+#sidebar .menu-item:is(:hover,:focus-visible,.active),
+body .dropdown-menu .dropdown-item:is(:hover,:focus-visible,:active,.active),
+.topbar .top-action-btn:is(:hover,:focus-visible) {
+    background: #245585;
+    color: #fff;
+}
+#sidebar .menu-item.active { box-shadow: inset 4px 0 #71e4cd; }
+:is(#sidebar,.topbar,.dropdown-menu) :focus-visible {
+    outline: 2px solid #ffdc76;
+    outline-offset: -3px;
+}
+.topbar .search-box input::placeholder { color: #dbe6f6; opacity: 1; }
+body .stats-card .text-white-50 { color: #fff !important; }
+body .bg-gradient-danger { background: #982637 !important; }
+body .modal-content, body .card:not(.stats-card) { color: #18273b; }
+body :is(.form-control,.form-select)::placeholder { color: #526175; opacity: 1; }
+body .btn-outline-light:is(:hover,:focus-visible) { color: #162337; }
+body :is(.badge,.action-card,.card-header,.modal-header):is(.bg-warning,.bg-info) {
+    color: #102237 !important;
+}
+body .btn-outline-warning {
+    --bs-btn-color: #794000;
+    --bs-btn-border-color: #905000;
+}
+body .btn-outline-info {
+    --bs-btn-color: #00576b;
+    --bs-btn-border-color: #006477;
+}
+body .action-card.bg-primary { background-color: #164fa3 !important; }
+body .action-card.bg-danger { background-color: #a32139 !important; }
+body .action-card.bg-secondary { background-color: #475569 !important; }

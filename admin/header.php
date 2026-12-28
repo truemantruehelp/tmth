@@ -239,6 +239,7 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
 }
 .mobile-overlay.active { display: block; }
 </style>
+<link rel="stylesheet" href="../assets/css/admin-contrast.css">
 </head>
 
 <body class="<?php echo $sidebarCollapsed ? 'sidebar-collapsed' : ''; ?>">
@@ -275,6 +276,7 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
     <a href="users.php" class="menu-item"><i class="fas fa-users"></i><span class="menu-text">Users</span></a>
     <a href="site_settings.php" class="menu-item <?php echo basename($_SERVER['PHP_SELF'])=='site_settings.php'?'active':''; ?>"><i class="fas fa-cog"></i><span class="menu-text">Site Settings</span></a>
     <a href="../new_applicant_stories.php" class="menu-item"><i class="fas fa-photo-video"></i><span class="menu-text">New Applicant Stories</span></a>
+    <a href="../guides/bn.html" class="menu-item" lang="bn"><i class="fas fa-book"></i><span class="menu-text">ব্যবহার নির্দেশিকা</span></a>
      
   </nav>
 
