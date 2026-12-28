@@ -45,6 +45,8 @@
                 <div class="col-lg-2 col-md-6" data-aos="fade-up" data-aos-delay="100">
                     <h5 class="footer-title text-white mb-4">Quick Links</h5>
                     <ul class="footer-links list-unstyled">
+                        <li class="mb-2" lang="bn"><a class="footer-link text-white" href="guides/bn.html">ব্যবহার নির্দেশিকা</a></li>
+                        <li class="mb-2" lang="bn"><a class="footer-link text-white" href="guides/tmth-bn.pdf" download>বাংলা PDF ডাউনলোড</a></li>
                         <li class="mb-2">
                             <a href="index.php" class="footer-link">
                                 <i class="fas fa-chevron-right me-2"></i>Home
