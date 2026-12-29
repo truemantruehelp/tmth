@@ -9,11 +9,15 @@ git diff --quiet HEAD origin/main -- includes/config.php includes/program_notifi
   echo 'Upstream also changes protected configuration or mail dependencies; review manually.' >&2; exit 1;
 }
 # Verify that the merge will not overwrite tracked local changes.
+# cPanel restricted shells may not provide /dev/fd for process substitution.
+incoming=$(mktemp)
+trap 'rm -f -- "$incoming"' EXIT
+git diff --name-only -z HEAD origin/main > "$incoming"
 while IFS= read -r -d '' path; do
   if ! git diff --quiet HEAD -- "$path" || { [[ -e "$path" ]] && ! git ls-files --error-unmatch "$path" >/dev/null 2>&1; }; then
     echo "Local change conflicts with incoming file: $path" >&2; exit 1
   fi
-done < <(git diff --name-only -z HEAD origin/main)
+done < "$incoming"
 for migration in sql/operations.sql sql/multi_role.sql; do
   result=$(git show "origin/main:$migration" | php -r '
     require "includes/config.php";
