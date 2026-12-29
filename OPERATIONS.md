@@ -2,6 +2,8 @@
 
 ## Deployment order
 
+**For the current multi-role release, follow [MULTI-ROLE.md](MULTI-ROLE.md) instead of the older deployment command below.**
+
 Back up the database and site. Test on staging with a separate admin session.
 The administrator password check now reads the MFA table and writes verification
 events. **Apply sql/operations.sql before switching the live PHP files.** Administrator
@@ -24,9 +26,9 @@ with PHP 8.1+, PDO SQLite and Sodium. Use HTTPS and disable public PHP error out
 
 ## Privileges and security
 
-Only active administrators with an additional HR assignment can handle hiring,
+Active HR Managers and administrators with an additional HR assignment can handle hiring,
 employment, pay, leave, attendance and staff reviews. Verify the numeric ID in
-Admin → Users. A database administrator can assign each HR admin in phpMyAdmin.
+Admin → Users. Use Administrator → Users → Roles to grant HR Manager. The database example below is retained for historical recovery purposes.
 Replace 123 with the verified ID. Use two distinct HR admins for payroll.
 
 ```sql

@@ -43,6 +43,7 @@ $staffUrl = static function (string $path) use ($staffSiteDirectory): string {
             <?php if (in_array(($access ?? ''), ['gp','admin'], true)): ?>
                 <a href="<?= $staffUrl('how-to-use.php') ?>?guide=<?= $access === 'gp' ? 'doctor' : 'admin' ?>">How to use TMTH</a>
             <?php endif; ?>
+            <a href="<?= $staffUrl('roles.php') ?>">Switch role</a>
             <a href="<?= $staffUrl('logout.php') ?>">Sign out</a>
         </nav>
     </div>

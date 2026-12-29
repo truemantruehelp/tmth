@@ -4,6 +4,7 @@ require_once __DIR__.'/includes/ops_views.php';
 hubHeaders();
 header("Content-Security-Policy: default-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 if (!isLoggedIn() || empty($_SESSION['password_authenticated']) || isGuestUser()) redirect('login.php');
+if (!tmthRoleIs($pdo,'employee')) { http_response_code(403); exit('Select your Employee role first.'); }
 $user=(int)$_SESSION['user_id'];
 $error='';
 $tabs=['leave'=>'Leave','pay'=>'Payslips','attendance'=>'Attendance'];
@@ -32,7 +33,7 @@ try {
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TMTH · Employee portal</title><link rel="stylesheet" href="assets/css/accountability.css"><link rel="stylesheet" href="assets/css/operations.css"></head>
-<body><main><div class="brand"><a href="dashboard.php">Dashboard</a><a href="logout.php">Log out</a></div>
+<body><main><div class="brand"><a href="roles.php">Switch role</a><a href="logout.php">Log out</a></div>
 <header><small>TMTH · Employee #<?= (int)$employee['id'] ?></small><h1><?= opsEscape($d['name']) ?></h1>
 <p><?= opsEscape($d['role'].' · '.$d['team'].' · '.$employee['state']) ?></p></header>
 <nav><?php foreach ($tabs as $k=>$name): ?><a href="?view=<?= $k ?>" <?= $view===$k?'aria-current="page"':'' ?>><?= $name ?></a><?php endforeach; ?></nav>

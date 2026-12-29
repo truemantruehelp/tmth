@@ -28,16 +28,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_user'])) {
     } else {
         try {
             $pdo->beginTransaction();
-            $lock = $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE');
+            tmthLockAdmins($pdo);
+            $lock = $pdo->prepare('SELECT id,role FROM users WHERE id = ? FOR UPDATE');
             $lock->execute([$user_id]);
-            if (!$lock->fetchColumn()) {
+            $locked=$lock->fetch(PDO::FETCH_ASSOC);
+            if (!$locked) {
                 $pdo->rollBack();
                 $error = 'User not found.';
             } else {
-                $retain = false;
+                $retain = $locked['role']==='admin';
+                if ($retain) tmthRoleOverride($pdo,$user_id,'admin',true,bin2hex(random_bytes(24)),(int)$_SESSION['user_id']);
                 $relatedRecords = [
                     'donations' => 'donor_id',
                     'tmth_program_staff' => 'user_id',
+                    'tmth_role_overrides' => 'user_id',
+                    'tmth_accountants' => 'user_id',
+                    'tmth_ops_hr' => 'user_id',
+                    'tmth_ops_records' => 'staff_user',
                     'tmth_gp_doctor_profiles' => 'user_id',
                     'tmth_gp_encounters' => 'doctor_id',
                     'tmth_training_reviews' => 'reviewer_id',
@@ -87,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_user'])) {
                     }
                 }
 
+                tmthRoleAudit($pdo,(int)$_SESSION['user_id'],'admin',$retain?'account_deactivated':'account_deleted',$user_id);
                 $pdo->commit();
                 error_log('TMTH admin user removal: account=' . $user_id . ' action=' . ($retain ? 'deactivated' : 'deleted'));
                 $_SESSION['tmth_manage_users_message'] = $retain
@@ -95,6 +103,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_user'])) {
                 header('Location: users.php', true, 303);
                 exit;
             }
+        } catch (InvalidArgumentException $exception) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $error=$exception->getMessage();
         } catch (PDOException $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -285,9 +296,9 @@ include __DIR__ . "/header.php";
     <div class="card-body">
         <form method="GET" class="row g-3">
             <div class="col-md-4">
-                <label class="form-label">Role</label>
+                <label class="form-label">Account type</label>
                 <select name="role" class="form-select">
-                    <option value="">All Roles</option>
+                    <option value="">All account types</option>
                     <option value="admin" <?php echo $role_filter == 'admin' ? 'selected' : ''; ?>>Administrator</option>
                     <option value="user" <?php echo $role_filter == 'user' ? 'selected' : ''; ?>>User</option>
                 </select>
@@ -332,7 +343,7 @@ include __DIR__ . "/header.php";
                         <tr>
                             <th>User</th>
                             <th>Contact</th>
-                            <th>Role</th>
+                            <th>Account type</th>
                             <th>Status</th>
                             <th>Donations</th>
                             <th>Total Donated</th>
@@ -361,10 +372,8 @@ include __DIR__ . "/header.php";
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <span class="badge bg-<?php echo $user['role'] == 'admin' ? 'danger' : 'primary'; ?> rounded-pill">
-                                    <i class="fas fa-<?php echo $user['role'] == 'admin' ? 'user-shield' : 'user'; ?> me-1"></i>
-                                    <?php echo ($user['role'] === 'admin' ? 'Administrator' : (['gp' => 'Doctor', 'training' => 'Trainer', 'applicant_stories' => 'Applicant story staff'][$user['program']] ?? 'User')); ?>
-                                </span>
+                                <span class="badge bg-primary rounded-pill"><?= $user['role']==='admin'?'Administrator':'Regular account' ?></span>
+                                <a href="roles.php?id=<?= (int)$user['id'] ?>">Assigned roles</a>
                             </td>
                             <td>
                                 <span class="badge bg-<?php echo $user['status'] == 'active' ? 'success' : 'secondary'; ?> rounded-pill">
@@ -382,7 +391,7 @@ include __DIR__ . "/header.php";
                             </td>
                             <td>
                                 <div class="btn-group btn-group-sm">
-                                    <a class="btn btn-outline-warning" href="edit_user.php?id=<?= (int) $user['id'] ?>">Edit</a>
+                                    <a class="btn btn-outline-primary" href="roles.php?id=<?= (int) $user['id'] ?>">Roles</a><a class="btn btn-outline-warning" href="edit_user.php?id=<?= (int) $user['id'] ?>">Edit</a>
                                     <?php if ((int) $user['id'] !== (int) $_SESSION['user_id']): ?>
                                         <button type="button" class="btn btn-outline-danger"
                                                 data-delete-id="<?= (int) $user['id'] ?>"

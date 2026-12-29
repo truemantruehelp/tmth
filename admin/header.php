@@ -318,7 +318,9 @@ body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
       </button>
       <ul class="dropdown-menu dropdown-menu-end shadow" style="min-width:200px;z-index:1500;">
         <li><a class="dropdown-item" href="../index.php"><i class="fas fa-home me-2"></i> View Site</a></li>
-        <li><a class="dropdown-item" href="../dashboard.php"><i class="fas fa-user me-2"></i> My Account</a></li>
+        <li><a class="dropdown-item" href="../roles.php">Switch role</a></li>
+        <li><a class="dropdown-item" href="roles.php">Role administration &amp; audit</a></li>
+        <li><a class="dropdown-item" href="../profile.php"><i class="fas fa-user me-2"></i> My Account</a></li>
         <li><hr class="dropdown-divider"></li>
         <li><a class="dropdown-item text-light" href="../logout.php"><i class="fas fa-sign-out-alt me-2"></i> Logout</a></li>
       </ul>

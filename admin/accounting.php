@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     try {
         $action = filter_input(INPUT_POST, 'action');
-        if ($action !== 'quick_preview') {
+        if (!in_array($action,['quick_preview','assign','revoke'],true)) {
             $pdo->beginTransaction();
         }
         switch ($action) {
@@ -147,19 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new InvalidArgumentException('Administrator access is required.');
                 }
                 $userId = (int) filter_input(INPUT_POST, 'user_id', FILTER_VALIDATE_INT);
-                if ($action === 'assign') {
-                    $statement = $pdo->prepare(
-                        "INSERT INTO tmth_accountants (user_id)
-                         SELECT id FROM users WHERE id = ? AND role = 'user' AND status = 'active'
-                         AND COALESCE(is_guest, 0) = 0"
-                    );
-                    $statement->execute([$userId]);
-                    if (!$statement->rowCount()) {
-                        throw new InvalidArgumentException('Use the ID of an active regular account.');
-                    }
-                } else {
-                    $pdo->prepare('DELETE FROM tmth_accountants WHERE user_id = ?')->execute([$userId]);
-                }
+                tmthRoleManage($pdo,$userId,'accountant',$action==='assign');
                 break;
             case 'activity':
                 if (!$isAdminAccount) {
@@ -181,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new InvalidArgumentException('Unknown accounting action.');
         }
         if ($action !== 'quick_preview') {
-            $pdo->commit();
+            if ($pdo->inTransaction()) $pdo->commit();
             $_SESSION['accounting_notice'] = $action === 'quick_save'
                 ? count($entries) . ' drafts saved for administrator review.'
                 : 'Saved successfully.';
@@ -296,7 +284,7 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
     <strong>True Man True Help</strong>
     <nav aria-label="Staff navigation">
         <?php if ($isAdminAccount): ?><a href="index.php">Admin dashboard</a><a href="users.php">Users</a><?php endif; ?>
-        <a href="../logout.php">Sign out</a>
+        <a href="../roles.php">Switch role</a><a href="../logout.php">Sign out</a>
     </nav>
 </div></header>
 <?php endif; ?>

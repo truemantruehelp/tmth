@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . "/ops_security.php";
+require_once __DIR__ . "/roles.php";
+if (isset($pdo) && PHP_SAPI !== "cli") tmthAuditRequest($pdo);
 // includes/functions.php
 
 // =============================================
@@ -18,14 +20,7 @@ function isLoggedIn() {
  */
 function isAdmin() {
     global $pdo;
-    if (!isLoggedIn() || ($_SESSION['user_role'] ?? '') !== 'admin' ||
-        empty($_SESSION['password_authenticated']) || !empty($_SESSION['guest_user'])) {
-        return false;
-    }
-    $query = $pdo->prepare("SELECT 1 FROM users
-                            WHERE id = ? AND role = 'admin' AND status = 'active' AND COALESCE(is_guest, 0) = 0");
-    $query->execute([$_SESSION['user_id']]);
-    return (bool) $query->fetchColumn();
+    return tmthRoleIs($pdo, 'admin');
 }
 
 /**
@@ -66,12 +61,16 @@ function loginUser($email, $password) {
     if ($user && ($user['status'] ?? '') === 'active' && password_verify($password, $user['password'])) {
         if (!opsLoginCheck($pdo, $user, (string) filter_input(INPUT_POST, "authenticator"))) return false;
         session_regenerate_id(true);
+        $_SESSION=[];
         $_SESSION['password_authenticated'] = true;
         unset($_SESSION['guest_user']);
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['user_name'] = $user['name'];
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['user_role'] = $user['role'];
+        unset($_SESSION['tmth_active_role'], $_SESSION['tmth_role_token']);
+        if (password_verify('123456', $user['password']) || !empty($user['is_guest'])) $_SESSION['guest_user'] = true;
+        tmthRoleLogin($pdo,$user);
         return true;
     }
     return false;
@@ -105,18 +104,21 @@ function loginUserWithEmailOrPhone($login, $password) {
     if ($user && ($user['status'] ?? '') === 'active' && password_verify($password, $user['password'])) {
         if (!opsLoginCheck($pdo, $user, (string) filter_input(INPUT_POST, "authenticator"))) return false;
         session_regenerate_id(true);
+        $_SESSION=[];
         $_SESSION['password_authenticated'] = true;
         unset($_SESSION['guest_user']);
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['user_name'] = $user['name'];
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['user_role'] = $user['role'];
+        unset($_SESSION['tmth_active_role'], $_SESSION['tmth_role_token']);
         
         // Check if this is a guest user (has default password or is_guest flag)
         if (password_verify('123456', $user['password']) || (isset($user['is_guest']) && $user['is_guest'] == 1)) {
             $_SESSION['guest_user'] = true;
         }
         
+        tmthRoleLogin($pdo,$user);
         return true;
     }
     return false;
@@ -126,6 +128,9 @@ function loginUserWithEmailOrPhone($login, $password) {
  * Logout user and destroy session
  */
 function logoutUser() {
+    global $pdo;
+    if (!empty($_SESSION['password_authenticated'])) tmthRoleAuditBestEffort($pdo,(int)$_SESSION['user_id'],tmthActiveRole($pdo)??'none','logout');
+    $_SESSION = [];
     session_destroy();
     redirect('login.php');
 }
@@ -312,6 +317,7 @@ function autoLoginUser($user_id) {
         $_SESSION['user_name'] = $user['name'];
         $_SESSION['user_email'] = $user['email'];
         $_SESSION['user_role'] = $user['role'];
+        unset($_SESSION['tmth_active_role'], $_SESSION['tmth_role_token'], $_SESSION['tmth_admin_grant']);
         $_SESSION['guest_user'] = true; // Mark as guest user
         
         error_log("Auto-login successful for user ID: " . $user['id']);

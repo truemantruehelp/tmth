@@ -140,7 +140,7 @@ function opsSave(PDO $db,string $kind,?int $actor,array $post): int
     if ($kind==='employees') {
         if ($state!=='Exited' && isset($d['account'])) {
             $staff=(int)$d['account'];
-            $email=hubQuery($db,"SELECT email FROM users WHERE id=? AND status='active' AND role='user' AND COALESCE(is_guest,0)=0",[$staff])->fetchColumn();
+            $email=hubQuery($db,"SELECT email FROM users WHERE id=? AND status='active' AND COALESCE(is_guest,0)=0",[$staff])->fetchColumn();
             if (!$email || strcasecmp($d['email'],trim($email))!==0) throw new InvalidArgumentException('Choose an active, non-guest employee account with the same email address.');
             if ($staff!==(int)($old['staff_user']??0) && ($post['confirm_account']??'')!=='yes') throw new InvalidArgumentException('Verify employee identity and confirm the account link.');
         }
@@ -208,7 +208,7 @@ function opsEmployee(PDO $db,int $user): ?array
 {
     $row=hubQuery($db,"SELECT r.*,u.email AS account_email FROM tmth_ops_records r
         JOIN users u ON u.id=r.staff_user WHERE r.kind='employees' AND r.state IN ('Active','Onboarding','On leave')
-        AND u.id=? AND u.status='active' AND u.role='user' AND COALESCE(u.is_guest,0)=0",[$user])->fetch(PDO::FETCH_ASSOC);
+        AND u.id=? AND u.status='active' AND COALESCE(u.is_guest,0)=0",[$user])->fetch(PDO::FETCH_ASSOC);
     if (!$row || strcasecmp(opsData($row)['email'],trim((string)$row['account_email']))!==0) return null;
     return $row;
 }

@@ -14,7 +14,7 @@ unset($_SESSION['ops_joined'][$kind]);
 $error='';
 $open=[];
 try {
-    if ($jobs && hubQuery($pdo,"SELECT u.id FROM users u JOIN tmth_ops_hr h ON h.user_id=u.id WHERE u.status='active' AND u.role='admin' AND COALESCE(u.is_guest,0)=0 LIMIT 1")->fetchColumn()) {
+    if ($jobs && hubQuery($pdo,"SELECT u.id FROM users u JOIN tmth_ops_hr h ON h.user_id=u.id WHERE u.status='active' AND COALESCE(u.is_guest,0)=0 LIMIT 1")->fetchColumn()) {
         foreach (hubQuery($pdo,"SELECT id,payload FROM tmth_ops_records WHERE kind='jobs' AND state='Open' ORDER BY id DESC") as $row) {
             $info=opsData($row);
             if ($info['end']>=accountingToday()) $open[$row['id']]=$info;

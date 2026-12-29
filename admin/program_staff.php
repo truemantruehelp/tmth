@@ -34,19 +34,7 @@ try {
                 $statement->execute([$email]);
                 $matches = $statement->fetchAll(PDO::FETCH_ASSOC);
                 if (count($matches) === 1 && !password_verify('123456', $matches[0]['password'])) {
-                    if ($role === 'applicant_stories') {
-                        $statement = $pdo->prepare(
-                            'INSERT INTO tmth_applicant_story_staff (user_id, granted_by) VALUES (?, ?)
-                             ON DUPLICATE KEY UPDATE granted_by = VALUES(granted_by)'
-                        );
-                        $statement->execute([$matches[0]['id'], (int) $_SESSION['user_id']]);
-                    } else {
-                        $statement = $pdo->prepare(
-                            'INSERT INTO tmth_program_staff (user_id, program) VALUES (?, ?)
-                             ON DUPLICATE KEY UPDATE program = ?'
-                        );
-                        $statement->execute([$matches[0]['id'], $role, $role]);
-                    }
+                    tmthRoleManage($pdo,(int)$matches[0]['id'],$role,true);
                     $_SESSION['program_staff_message'] = 'Staff access saved.';
                     header('Location: program_staff.php', true, 303);
                     exit;
@@ -66,12 +54,7 @@ try {
                 http_response_code(422);
                 exit('Select a valid staff role.');
             }
-            if ($role === 'applicant_stories') {
-                $statement = $pdo->prepare('DELETE FROM tmth_applicant_story_staff WHERE user_id = ?');
-            } else {
-                $statement = $pdo->prepare('DELETE FROM tmth_program_staff WHERE user_id = ? AND program = ?');
-            }
-            $statement->execute($role === 'applicant_stories' ? [$id] : [$id, $role]);
+            tmthRoleManage($pdo,$id,$role,false);
             $_SESSION['program_staff_message'] = 'Staff access removed.';
             header('Location: program_staff.php', true, 303);
             exit;
@@ -91,6 +74,8 @@ try {
          FROM tmth_applicant_story_staff AS staff JOIN users ON users.id = staff.user_id
          ORDER BY name, id"
     )->fetchAll(PDO::FETCH_ASSOC);
+} catch (InvalidArgumentException $exception) {
+    http_response_code(422); $error=$exception->getMessage();
 } catch (PDOException $exception) {
     error_log('TMTH programme staff operation failed');
     http_response_code(503);
