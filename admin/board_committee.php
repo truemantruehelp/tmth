@@ -118,7 +118,7 @@ include 'header.php';
                             <?php foreach (array_keys($fields) as $field): ?>
                                 <td><?= programEscape($member[$field] ?? '—') ?></td>
                             <?php endforeach; ?>
-                            <td><a href="?edit=<?= (int) $member['id'] ?>#member-form">Edit<span class="visually-hidden"> <?= programEscape($member['full_name']) ?></span></a></td>
+                            <td><a class="btn btn-sm btn-outline-primary" href="board_profile.php?id=<?= (int) $member['id'] ?>">Personal profile</a> <a href="?edit=<?= (int) $member['id'] ?>#member-form">Edit<span class="visually-hidden"> <?= programEscape($member['full_name']) ?></span></a></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
