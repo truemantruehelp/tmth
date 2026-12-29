@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . "/ops_security.php";
 // includes/functions.php
 
 // =============================================
@@ -59,9 +60,11 @@ function getUserByPhone($phone) {
  * Login user with email and password
  */
 function loginUser($email, $password) {
+    global $pdo;
     $user = getUserByEmail($email);
     
     if ($user && ($user['status'] ?? '') === 'active' && password_verify($password, $user['password'])) {
+        if (!opsLoginCheck($pdo, $user, (string) filter_input(INPUT_POST, "authenticator"))) return false;
         session_regenerate_id(true);
         $_SESSION['password_authenticated'] = true;
         unset($_SESSION['guest_user']);
@@ -100,6 +103,7 @@ function loginUserWithEmailOrPhone($login, $password) {
     }
 
     if ($user && ($user['status'] ?? '') === 'active' && password_verify($password, $user['password'])) {
+        if (!opsLoginCheck($pdo, $user, (string) filter_input(INPUT_POST, "authenticator"))) return false;
         session_regenerate_id(true);
         $_SESSION['password_authenticated'] = true;
         unset($_SESSION['guest_user']);

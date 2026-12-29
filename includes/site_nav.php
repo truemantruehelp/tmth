@@ -37,6 +37,8 @@ $tmthNavActive = static function (string $page) use ($tmthCurrentPage): string {
 <div class="tmth-nav-menu" id="tmth-main-menu"><ul class="tmth-nav-links">
 <li><a class="tmth-nav-link" href="<?= $tmthNavUrl('index.php') ?>"<?= $tmthNavActive('index.php') ?>>Home</a></li>
 <li><details class="tmth-nav-group"><summary>Explore <span aria-hidden="true">⌄</span></summary><div class="tmth-nav-dropdown">
+<?php if (!empty($_SESSION['password_authenticated']) && empty($_SESSION['guest_user'])): ?><a href="<?= $tmthNavUrl('employee.php') ?>">Employee portal</a><?php endif; ?>
+<a href="<?= $tmthNavUrl('join.php') ?>">Careers, volunteering &amp; membership</a>
 <a href="<?= $tmthNavUrl('accountability.php') ?>">Transparency &amp; impact</a><a href="<?= $tmthNavUrl('accountability.php?view=partners') ?>">Partner with us</a><a href="<?= $tmthNavUrl('accountability.php?view=concerns') ?>">Report a concern</a>
 <a href="<?= $tmthNavUrl('campaigns.php') ?>"<?= $tmthNavActive('campaigns.php') ?>>Campaigns</a><a href="<?= $tmthNavUrl('new_applicants.php') ?>"<?= $tmthNavActive('new_applicants.php') ?>>New Applicants</a><a href="<?= $tmthNavUrl('gallery.php') ?>"<?= $tmthNavActive('gallery.php') ?>>Photo gallery</a><a href="<?= $tmthNavUrl('index.php#our-story') ?>">Our story</a><a href="<?= $tmthNavUrl('international_research.php') ?>"<?= $tmthNavActive('international_research.php') ?>>Research directory</a><a href="<?= $tmthNavUrl('research_publications.php') ?>"<?= $tmthNavActive('research_publications.php') ?>>Publications</a><a href="<?= $tmthNavUrl('community_comments.php') ?>"<?= $tmthNavActive('community_comments.php') ?>>Community comments</a>
 </div></details></li>
