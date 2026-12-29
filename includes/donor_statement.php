@@ -27,7 +27,7 @@ function tmthStatementBody(iterable $rows): string
 function tmthSendStatement(PDO $pdo, int $account): string
 {
     $user = $pdo->prepare("SELECT email FROM users WHERE id = ? AND status = 'active'
-        AND role = 'user' AND COALESCE(is_guest, 0) = 0");
+        AND COALESCE(is_guest, 0) = 0");
     $user->execute([$account]);
     $email = trim((string) $user->fetchColumn());
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {

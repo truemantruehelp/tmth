@@ -2,23 +2,8 @@
 
 function programAccess(PDO $pdo): ?string
 {
-    if (!isLoggedIn() || empty($_SESSION['password_authenticated']) || isGuestUser()) {
-        return null;
-    }
-
-    $statement = $pdo->prepare(
-        'SELECT users.role, staff.program
-         FROM users LEFT JOIN tmth_program_staff AS staff ON staff.user_id = users.id
-         WHERE users.id = ? AND users.status = ? AND COALESCE(users.is_guest, 0) = 0'
-    );
-    $statement->execute([$_SESSION['user_id'], 'active']);
-    $account = $statement->fetch(PDO::FETCH_ASSOC);
-
-    if (!$account) {
-        return null;
-    }
-
-    return $account['role'] === 'admin' ? 'admin' : $account['program'];
+    $role=tmthActiveRole($pdo);
+    return in_array($role,['admin','gp','training'],true) ? $role : null;
 }
 
 function programLoginDestination(PDO $pdo): string

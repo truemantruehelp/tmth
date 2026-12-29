@@ -21,18 +21,7 @@ function tmthApplicantPermissions(PDO $pdo): array
     if (isAdmin()) {
         return ['admin' => true, 'staff' => true];
     }
-    try {
-        $query = $pdo->prepare(
-            'SELECT 1 FROM tmth_applicant_story_staff AS access
-             JOIN users AS u ON u.id = access.user_id
-             WHERE access.user_id = ? AND u.status = ? AND u.role = ? AND COALESCE(u.is_guest, 0) = 0'
-        );
-        $query->execute([(int) $_SESSION['user_id'], 'active', 'user']);
-        return ['admin' => false, 'staff' => (bool) $query->fetchColumn()];
-    } catch (PDOException $exception) {
-        error_log('TMTH applicant story permission lookup failed');
-        return ['admin' => false, 'staff' => false];
-    }
+    return ['admin' => false, 'staff' => tmthRoleIs($pdo,'applicant_stories')];
 }
 
 function tmthApplicantMediaDirectory(): string

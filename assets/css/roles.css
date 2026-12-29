@@ -1,0 +1,8 @@
+.role-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1rem;margin:1.5rem 0}
+.role-card{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;background:#fff;border:1px solid #d8e3ea;border-radius:14px;padding:1.25rem;color:#153047}
+.role-card h2{font-size:1.2rem;margin:0}
+.role-card form{margin-top:auto}
+.role-action{display:inline-block;padding:.6rem 1rem;border-radius:.5rem;background:#163b5d;color:white;text-decoration:none}
+.role-table{width:100%;border-collapse:collapse}
+.role-table th,.role-table td{text-align:left;padding:.65rem;border-bottom:1px solid #d8e3ea;vertical-align:top}
+.role-table-wrap{overflow-x:auto}

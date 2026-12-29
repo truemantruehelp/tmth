@@ -37,7 +37,7 @@ $tmthNavActive = static function (string $page) use ($tmthCurrentPage): string {
 <div class="tmth-nav-menu" id="tmth-main-menu"><ul class="tmth-nav-links">
 <li><a class="tmth-nav-link" href="<?= $tmthNavUrl('index.php') ?>"<?= $tmthNavActive('index.php') ?>>Home</a></li>
 <li><details class="tmth-nav-group"><summary>Explore <span aria-hidden="true">⌄</span></summary><div class="tmth-nav-dropdown">
-<?php if (!empty($_SESSION['password_authenticated']) && empty($_SESSION['guest_user'])): ?><a href="<?= $tmthNavUrl('employee.php') ?>">Employee portal</a><?php endif; ?>
+<?php if (!empty($_SESSION['password_authenticated']) && empty($_SESSION['guest_user']) && isset($pdo) && tmthRoleIs($pdo,'employee')): ?><a href="<?= $tmthNavUrl('employee.php') ?>">Employee portal</a><?php endif; ?>
 <a href="<?= $tmthNavUrl('join.php') ?>">Careers, volunteering &amp; membership</a>
 <a href="<?= $tmthNavUrl('accountability.php') ?>">Transparency &amp; impact</a><a href="<?= $tmthNavUrl('accountability.php?view=partners') ?>">Partner with us</a><a href="<?= $tmthNavUrl('accountability.php?view=concerns') ?>">Report a concern</a>
 <a href="<?= $tmthNavUrl('campaigns.php') ?>"<?= $tmthNavActive('campaigns.php') ?>>Campaigns</a><a href="<?= $tmthNavUrl('new_applicants.php') ?>"<?= $tmthNavActive('new_applicants.php') ?>>New Applicants</a><a href="<?= $tmthNavUrl('gallery.php') ?>"<?= $tmthNavActive('gallery.php') ?>>Photo gallery</a><a href="<?= $tmthNavUrl('index.php#our-story') ?>">Our story</a><a href="<?= $tmthNavUrl('international_research.php') ?>"<?= $tmthNavActive('international_research.php') ?>>Research directory</a><a href="<?= $tmthNavUrl('research_publications.php') ?>"<?= $tmthNavActive('research_publications.php') ?>>Publications</a><a href="<?= $tmthNavUrl('community_comments.php') ?>"<?= $tmthNavActive('community_comments.php') ?>>Community comments</a>
@@ -47,10 +47,14 @@ $tmthNavActive = static function (string $page) use ($tmthCurrentPage): string {
 </div></details></li>
 <li><a class="tmth-nav-link" href="<?= $tmthNavUrl('tmth_chat.php') ?>"<?= $tmthNavActive('tmth_chat.php') ?>>TMTH Chat</a></li><li><a class="tmth-nav-link" href="<?= $tmthNavUrl('index.php#footer-contact') ?>">Contact</a></li>
 </ul><div class="tmth-nav-actions">
-<?php if (isset($_SESSION['user_id'])): ?><a class="tmth-account-link" href="<?= $tmthNavUrl('dashboard.php') ?>"<?= $tmthNavActive('dashboard.php') ?>>Dashboard</a><a class="tmth-account-link" href="<?= $tmthNavUrl('donation_history.php') ?>"<?= $tmthNavActive('donation_history.php') ?>>My Donations</a>
-<?php if (!empty($_SESSION['password_authenticated']) && empty($_SESSION['guest_user']) && ($_SESSION['user_role'] ?? '') === 'user'): ?>
-<a class="tmth-account-link" href="<?= $tmthNavUrl('donation_history.php#statement') ?>">Email Statement</a>
-<?php endif; ?>
+<?php if (isset($_SESSION['user_id'])): ?>
+<?php $navRole=isset($pdo) && !empty($_SESSION['password_authenticated']) && empty($_SESSION['guest_user']) ? tmthActiveRole($pdo) : null; ?>
+<?php if (!empty($_SESSION['password_authenticated']) && empty($_SESSION['guest_user'])): ?>
+<a class="tmth-account-link" href="<?= $tmthNavUrl('roles.php') ?>">Switch role</a>
+<a class="tmth-account-link" href="<?= $tmthNavUrl(tmthRoleDestination($navRole)) ?>">Dashboard<?= $navRole ? ' · '.htmlspecialchars(tmthRoleLabels()[$navRole],ENT_QUOTES,'UTF-8') : '' ?></a>
+<?php else: ?><a class="tmth-account-link" href="<?= $tmthNavUrl('dashboard.php') ?>">Dashboard</a><?php endif; ?>
+<?php if ($navRole==='donor' || !empty($_SESSION['guest_user'])): ?><a class="tmth-account-link" href="<?= $tmthNavUrl('donation_history.php') ?>">My Donations</a><?php endif; ?>
+<?php if ($navRole==='donor'): ?><a class="tmth-account-link" href="<?= $tmthNavUrl('donation_history.php#statement') ?>">Email Statement</a><?php endif; ?>
 <a class="tmth-account-link" href="<?= $tmthNavUrl('logout.php') ?>">Log out</a>
 <?php else: ?><a class="tmth-account-link" href="<?= $tmthNavUrl('login.php') ?>"<?= $tmthNavActive('login.php') ?>>Log in</a><a class="tmth-account-link" href="<?= $tmthNavUrl('register.php') ?>"<?= $tmthNavActive('register.php') ?>>Join</a><?php endif; ?>
 <a class="tmth-donate-link" href="<?= $tmthNavUrl('donate/') ?>">Donate <span aria-hidden="true">↗</span></a></div></div></div></header>

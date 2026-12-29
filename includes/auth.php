@@ -11,7 +11,7 @@ function requireLogin() {
 
 // Check if user is admin, if not redirect to home page
 function requireAdmin() {
-    if ($_SESSION['user_role'] !== 'admin') {
+    if (!isAdmin()) {
         header("Location: ../index.php");
         exit();
     }

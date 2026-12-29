@@ -8,6 +8,7 @@ if (!isLoggedIn()) {
     redirect('login.php');
 }
 
+if (!isGuestUser() && !tmthRoleIs($pdo,'donor')) redirect('roles.php');
 $page_title = "Dashboard";
 include 'includes/header.php';
 

@@ -11,19 +11,13 @@ if (isset($_GET['id']) && !$id) {
     http_response_code(404);
     exit('User not found.');
 }
-$roles = ['user' => 'User', 'admin' => 'Administrator', 'gp' => 'Doctor', 'training' => 'Trainer', 'applicant_stories' => 'Applicant story staff'];
-$values = ['name' => '', 'email' => '', 'phone' => '', 'role' => 'user', 'status' => 'active'];
+$values = ['name' => '', 'email' => '', 'phone' => '', 'status' => 'active'];
 $isSelf = $id === (int) $_SESSION['user_id'];
 $error = '';
 
 try {
     if ($id) {
-        $query = $pdo->prepare('SELECT u.name, u.email, u.phone, u.address, u.status, u.role, u.is_guest,
-                                       s.program, (applicant_staff.user_id IS NOT NULL) AS applicant_story_staff, u.password
-                                FROM users u
-                                LEFT JOIN tmth_program_staff s ON s.user_id = u.id
-                                LEFT JOIN tmth_applicant_story_staff applicant_staff ON applicant_staff.user_id = u.id
-                                WHERE u.id = ?');
+        $query = $pdo->prepare('SELECT name,email,phone,address,status,role,is_guest,password FROM users WHERE id=?');
         $query->execute([$id]);
         $target = $query->fetch(PDO::FETCH_ASSOC);
         if (!$target) {
@@ -31,7 +25,6 @@ try {
             exit('User not found.');
         }
         $values = array_intersect_key($target, $values);
-        $values['role'] = $target['role'] === 'admin' ? 'admin' : (!empty($target['applicant_story_staff']) ? 'applicant_stories' : ($target['program'] ?? 'user'));
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -43,11 +36,9 @@ try {
             $values[$field] = trim((string) filter_input(INPUT_POST, $field));
         }
         if ($isSelf) {
-            $values['role'] = 'admin';
             $values['status'] = 'active';
         }
         $password = (string) filter_input(INPUT_POST, 'password');
-        $role = $values['role'];
         $status = $values['status'];
         $guest = !empty($target['is_guest']);
 
@@ -56,50 +47,39 @@ try {
             (!$id && $values['email'] === '') ||
             ($values['email'] !== '' && !filter_var($values['email'], FILTER_VALIDATE_EMAIL)) ||
             ($values['phone'] !== '' && !preg_match('/\A\+?[0-9]{7,19}\z/', $values['phone'])) ||
-            !isset($roles[$role]) || !in_array($status, ['active', 'inactive'], true)) {
-            throw new InvalidArgumentException('Check the name, email, phone, role and status.');
+            !in_array($status, ['active', 'inactive'], true)) {
+            throw new InvalidArgumentException('Check the name, email, phone and status.');
         }
         if ((!$id || $password !== '') &&
             (strlen($password) < 12 || strlen($password) > 72 || strpos($password, "\0") !== false)) {
             throw new InvalidArgumentException('Use a password between 12 and 72 bytes.');
         }
-        if ($role !== 'user' && ($guest || $values['email'] === '' ||
-            ($password === '' && password_verify('123456', $target['password'] ?? '')))) {
-            throw new InvalidArgumentException('Staff need a registered account with an email address and their own password.');
+        if (($target['role']??'user')==='admin' && ($guest || $values['email']==='' ||
+            ($password==='' && password_verify('123456',$target['password']??'')))) {
+            throw new InvalidArgumentException('Administrators need a registered account with an email and personal password.');
         }
-
-        $accountRole = $role === 'admin' ? 'admin' : 'user';
         $email = $values['email'] === '' ? null : $values['email'];
         $phone = $values['phone'] === '' ? null : $values['phone'];
         $hash = $password === '' ? null : password_hash($password, PASSWORD_DEFAULT);
 
         $pdo->beginTransaction();
+        tmthLockAdmins($pdo);
         if ($id) {
-            $save = $pdo->prepare('UPDATE users SET name = ?, email = ?, phone = ?, role = ?, status = ?,
+            $target=tmthRoleQuery($pdo,'SELECT role,status FROM users WHERE id=? FOR UPDATE',[$id])->fetch(PDO::FETCH_ASSOC);
+            if (!$target) throw new InvalidArgumentException('User not found.');
+            $save = $pdo->prepare('UPDATE users SET name = ?, email = ?, phone = ?, status = ?,
                                           password = COALESCE(?, password) WHERE id = ?');
-            $save->execute([$values['name'], $email, $phone, $accountRole, $status, $hash, $id]);
+            $save->execute([$values['name'], $email, $phone, $status, $hash, $id]);
         } else {
             $save = $pdo->prepare('INSERT INTO users (name, email, phone, role, status, password, is_guest)
                                    VALUES (?, ?, ?, ?, ?, ?, 0)');
-            $save->execute([$values['name'], $email, $phone, $accountRole, $status, $hash]);
+            $save->execute([$values['name'], $email, $phone, 'user', $status, $hash]);
             $id = (int) $pdo->lastInsertId();
         }
-        if (in_array($role, ['gp', 'training'], true)) {
-            $assignment = $pdo->prepare('INSERT INTO tmth_program_staff (user_id, program) VALUES (?, ?)
-                                         ON DUPLICATE KEY UPDATE program = ?');
-            $assignment->execute([$id, $role, $role]);
-        } else {
-            $assignment = $pdo->prepare('DELETE FROM tmth_program_staff WHERE user_id = ?');
-            $assignment->execute([$id]);
-        }
-
-        if ($role === 'applicant_stories') {
-            $storyAssignment = $pdo->prepare('INSERT INTO tmth_applicant_story_staff (user_id, granted_by)
-                VALUES (?, ?) ON DUPLICATE KEY UPDATE granted_by = VALUES(granted_by)');
-            $storyAssignment->execute([$id, (int) $_SESSION['user_id']]);
-        } else {
-            $storyAssignment = $pdo->prepare('DELETE FROM tmth_applicant_story_staff WHERE user_id = ?');
-            $storyAssignment->execute([$id]);
+        tmthRoleAudit($pdo,(int)$_SESSION['user_id'],'admin',isset($target)?'account_updated':'account_created',$id,$status);
+        if (isset($target) && $target['status']!==$status) {
+            // A reactivated admin must authenticate again.
+            if ($target['role']==='admin') tmthRoleOverride($pdo,$id,'admin',true,bin2hex(random_bytes(24)),(int)$_SESSION['user_id']);
         }
         $pdo->commit();
         if ($isSelf) {
@@ -107,10 +87,11 @@ try {
             $_SESSION['user_email'] = $email;
         }
         $_SESSION['tmth_manage_users_message'] = 'User account saved.';
-        header('Location: users.php', true, 303);
+        header('Location: roles.php?id='.$id, true, 303);
         exit;
     }
 } catch (InvalidArgumentException $exception) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
     http_response_code(422);
     $error = $exception->getMessage();
 } catch (PDOException $exception) {
@@ -149,14 +130,7 @@ require __DIR__ . '/header.php';
                 <label class="form-label" for="password"><?= $id ? 'New password (leave blank to keep current password)' : 'Password (at least 12 characters)' ?></label>
                 <input class="form-control" id="password" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" <?= $id ? '' : 'required' ?>>
             </div>
-            <div class="col-md-6">
-                <label class="form-label" for="role">Role</label>
-                <select class="form-select" id="role" name="role" <?= $isSelf ? 'disabled' : 'required' ?>>
-                    <?php foreach ($roles as $value => $label): ?>
-                        <option value="<?= programEscape($value) ?>" <?= $values['role'] === $value ? 'selected' : '' ?>><?= programEscape($label) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
+            <div class="col-md-6"><p>Roles are managed separately after saving the account. Existing assignments remain unchanged.</p><?php if ($id): ?><a href="roles.php?id=<?= (int)$id ?>">Manage assigned roles</a><?php endif; ?></div>
             <div class="col-md-6">
                 <label class="form-label" for="status">Status</label>
                 <select class="form-select" id="status" name="status" <?= $isSelf ? 'disabled' : 'required' ?>>

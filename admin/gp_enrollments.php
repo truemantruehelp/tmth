@@ -74,6 +74,7 @@ try {
                     $pdo->prepare('UPDATE tmth_gp_doctor_profiles SET registration_number = ?, verified_at = CURRENT_TIMESTAMP WHERE user_id = ?')
                         ->execute([$doctor['registration_number'], $id]);
                     $pdo->prepare("UPDATE users SET status = 'active' WHERE id = ?")->execute([$id]);
+                    tmthRoleAudit($pdo,$adminId,'admin','role_granted',$id,'gp (verified enrolment)');
                 }
                 $pdo->prepare('UPDATE tmth_gp_enrollments SET status = ?, reviewed_at = CURRENT_TIMESTAMP WHERE user_id = ?')
                     ->execute([$action === 'approve' ? 'approved' : 'declined', $id]);

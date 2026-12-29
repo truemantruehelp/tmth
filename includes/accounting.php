@@ -5,21 +5,8 @@ require_once __DIR__ . '/program_workflow.php';
 
 function accountingAccess(PDO $pdo): ?string
 {
-    if (empty($_SESSION['user_id']) || empty($_SESSION['password_authenticated']) || isGuestUser()) {
-        return null;
-    }
-
-    $statement = $pdo->prepare(
-        "SELECT u.role, a.user_id AS accountant FROM users u
-         LEFT JOIN tmth_accountants a ON a.user_id = u.id
-         WHERE u.id = ? AND u.status = 'active' AND COALESCE(u.is_guest, 0) = 0"
-    );
-    $statement->execute([$_SESSION['user_id']]);
-    $user = $statement->fetch(PDO::FETCH_ASSOC);
-    if ($user && $user['role'] === 'admin') {
-        return 'admin';
-    }
-    return $user && $user['accountant'] !== null ? 'accountant' : null;
+    $role=tmthActiveRole($pdo);
+    return in_array($role,['admin','accountant'],true) ? $role : null;
 }
 
 function accountingToday(): string

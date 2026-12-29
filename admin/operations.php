@@ -3,10 +3,12 @@ require_once __DIR__.'/../includes/config.php';
 require_once __DIR__.'/../includes/ops_views.php';
 hubHeaders();
 header("Content-Security-Policy: default-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-if (!isAdmin()) { http_response_code(403); exit('Administrator sign-in required.'); }
+$hrMode=tmthRoleIs($pdo,'hr');
+if (!isAdmin() && !$hrMode) { http_response_code(403); exit('Administrator or HR sign-in required.'); }
 $actor=(int)$_SESSION['user_id'];
 $schema=opsSchema();
 $kind=filter_input(INPUT_GET,'view')?:'home';
+if ($hrMode && $kind!=='home' && !in_array($kind,OPS_HR,true)) { http_response_code(403); exit('HR register access only.'); }
 $special=['home'=>'Operations and HR','annual'=>'Annual report','security'=>'Account security','audit'=>'Operations audit','ledger'=>'Ledger review'];
 $today=accountingToday();
 $id=(int)filter_input(INPUT_GET,'id',FILTER_VALIDATE_INT);
@@ -51,6 +53,7 @@ try {
                 redirect('operations.php?view=security');
             }
             if (!isset($schema[$kind]) || (int)($_POST['id']??0)!==$id) throw new InvalidArgumentException('Unknown action.');
+            if ($hrMode && $kind==='pay' && ($_POST['state']??'')!=='Draft') throw new InvalidArgumentException('Switch to an authorized Administrator role to approve or finalize payroll.');
             $saved=opsSave($pdo,$kind,$actor,$_POST);
             $_SESSION['ops_flash'][$actor]='Saved record #'.$saved;
             redirect("operations.php?view=$kind&id=$saved");
@@ -61,7 +64,7 @@ try {
     }
     if ($kind==='home') {
         $counts=[];
-        foreach (hubQuery($pdo,'SELECT kind,state,COUNT(*) AS total FROM tmth_ops_records GROUP BY kind,state') as $r) {
+        foreach (hubQuery($pdo,'SELECT kind,state,COUNT(*) AS total FROM tmth_ops_records'.($hrMode?' WHERE kind IN ('.implode(',',array_fill(0,count(OPS_HR),'?')).')':'').' GROUP BY kind,state',$hrMode?OPS_HR:[]) as $r) {
             $counts[$r['kind']][$r['state']]=(int)$r['total'];
         }
     } elseif ($kind==='audit') {
@@ -133,16 +136,16 @@ $hints=[
 <title><?= opsEscape($title) ?> · TMTH</title>
 <link rel="stylesheet" href="../assets/css/accountability.css"><link rel="stylesheet" href="../assets/css/operations.css"></head>
 <body><main>
-<div class="brand"><a href="operations.php"><img src="../assets/images/tmth-mark.png" width="40" alt="">TMTH Operations</a><a href="index.php">Admin dashboard</a></div>
-<header><small>Administration · <?= $today ?></small><h1><?= opsEscape($title) ?></h1>
+<div class="brand"><a href="operations.php"><img src="../assets/images/tmth-mark.png" width="40" alt="">TMTH Operations</a><a href="../roles.php">Switch role</a></div>
+<header><small><?= $hrMode ? "HR Manager" : "Administration" ?> · <?= $today ?></small><h1><?= opsEscape($title) ?></h1>
 <p><?= opsEscape($hints[$kind]??'Manage team records, decisions and follow-up dates in one place.') ?></p></header>
 <?php if ($flash): ?><div class="notice" role="status"><?= opsEscape($flash) ?></div><?php endif; ?>
 <?php if ($error): ?><div class="notice" role="alert">Check this entry — <?= opsEscape($error) ?></div><?php endif; ?>
 <?php if ($kind==='home'): ?>
-<nav><a href="../join.php">Public applications</a><a href="board_committee.php">Board</a><a href="accounting.php">Accounting</a><a href="accountability.php?view=partners">Partner proposals</a><a href="ngo_roadmap.php">NGO Roadmap</a></nav>
+<?php if (!$hrMode): ?><nav><a href="../join.php">Public applications</a><a href="board_committee.php">Board</a><a href="accounting.php">Accounting</a><a href="accountability.php?view=partners">Partner proposals</a><a href="ngo_roadmap.php">NGO Roadmap</a></nav><?php endif; ?>
 <?php if (!$hr): ?><p class="notice warn">Recruitment and employee data require separate HR access. See the Operations setup guide.</p><?php endif; ?>
 <?php foreach (OPS_GROUPS as $group=>$kinds):
-    if (!$hr && in_array($kinds[0],OPS_HR,true)) continue; ?>
+    if (($hrMode && !in_array($kinds[0],OPS_HR,true)) || (!$hr && in_array($kinds[0],OPS_HR,true))) continue; ?>
 <h2><?= $group ?></h2><div class="grid">
 <?php foreach ($kinds as $k): ?>
 <a class="metric tile" href="?view=<?= $k ?>"><span><?= $special[$k]??$schema[$k][0] ?></span><b><?= isset($schema[$k])?array_sum($counts[$k]??[]):'Open' ?></b>

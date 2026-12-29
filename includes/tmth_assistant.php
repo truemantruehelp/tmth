@@ -12,10 +12,9 @@ function tmthDonorAccount(PDO $pdo): ?int
         return null;
     }
 
-    $query = $pdo->prepare(
-        'SELECT id FROM users WHERE id = ? AND status = ? AND role = ?'
-    );
-    $query->execute([$id, 'active', 'user']);
+    if (!isGuestUser() && !tmthRoleIs($pdo,'donor')) return null;
+    $query = $pdo->prepare('SELECT id FROM users WHERE id = ? AND status = ?');
+    $query->execute([$id, 'active']);
     return $query->fetchColumn() ? $id : null;
 }
 

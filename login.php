@@ -20,25 +20,17 @@ $staffDestination = [
 
 function tmthLoginDestination(PDO $pdo, ?string $staffDestination): string
 {
-    if ($staffDestination === 'admin/program_requests.php') {
-        $destination = programLoginDestination($pdo);
-        return $destination === 'admin/gp_dashboard.php' ? $destination : $staffDestination;
-    }
-    if ($staffDestination !== null || isAdmin()) {
-        return $staffDestination ?? 'admin/index.php';
-    }
-    $destination = programLoginDestination($pdo);
-    if ($destination === 'admin/gp_dashboard.php') {
-        return $destination;
-    }
-    try {
-        if (accountingAccess($pdo) === 'accountant') {
-            return 'admin/accounting.php';
-        }
-    } catch (PDOException $exception) {
-        error_log('TMTH accounting access lookup unavailable');
-    }
-    return $destination;
+    if (isGuestUser()) return $staffDestination ?? 'dashboard.php';
+    $active=tmthActiveRole($pdo);
+    // Deep links remain useful only in the authorized active workspace.
+    if ($staffDestination !== null && (
+        $active==='admin' ||
+        ($active==='gp' && in_array($staffDestination,['admin/program_requests.php','admin/gp_dashboard.php','admin/gp_doctors.php'],true)) ||
+        ($active==='training' && $staffDestination==='admin/program_requests.php') ||
+        ($active==='accountant' && in_array($staffDestination,['admin/accounting.php','tmth_chat.php?accounting=1#staff-accounting'],true)) ||
+        ($active==='donor' && in_array($staffDestination,['donation_history.php','tmth_chat.php'],true)) ||
+        ($active==='applicant_stories' && $staffDestination==='new_applicant_stories.php'))) return $staffDestination;
+    return tmthRoleDestination($active);
 }
 $page_title = "Login";
 
