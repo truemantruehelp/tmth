@@ -360,6 +360,8 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
     <label>Through <input type="date" name="to" value="<?= ledgerEscape($to) ?>" required></label>
     <button>Filter</button>
     <a href="?<?= ledgerEscape($query) ?>&amp;export=csv">Export CSV</a>
+    <a href="statement.php">TMTH Accounts Statement</a>
+    <?php if ($isAdminAccount): ?><a href="monthly_statement.php">Send monthly ledger to donors</a><?php endif; ?>
 </form>
 <p><strong>Posted income</strong> BDT <?= ledgerMoney($overall['income']) ?> ·
     <strong>Posted expenses</strong> BDT <?= ledgerMoney($overall['expenses']) ?> ·

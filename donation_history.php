@@ -18,6 +18,41 @@ if ($account === null) {
     $accessDenied = true;
 }
 
+$canRequestStatement = !$accessDenied && !empty($_SESSION['password_authenticated']) && !isGuestUser();
+if ($canRequestStatement) {
+    $statementMessages = [
+        'sent' => 'Your statement was sent to your registered email. Check your inbox or spam folder.',
+        'empty' => 'No completed donations match your registered email yet.',
+        'email' => 'A valid registered email is required to receive a statement.',
+        'wait' => 'Please wait one minute between statement requests.',
+        'expired' => 'The form expired. Please try again.',
+        'failed' => 'We could not send your statement. Please try again later.',
+    ];
+    $statementResult = $_SESSION['statement_result'][$account] ?? null;
+    unset($_SESSION['statement_result'][$account]);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_statement'])) {
+        $token = $_SESSION['statement_token'][$account] ?? null;
+        if (!$token || !is_string($_POST['token'] ?? null) || !hash_equals($token, $_POST['token'])) {
+            $result = 'expired';
+        } elseif (time() - ($_SESSION['statement_attempt'][$account] ?? 0) < 60) {
+            $result = 'wait';
+        } else {
+            unset($_SESSION['statement_token'][$account]);
+            $_SESSION['statement_attempt'][$account] = time();
+            try {
+                require_once __DIR__ . '/includes/donor_statement.php';
+                $result = tmthSendStatement($pdo, $account);
+            } catch (Throwable $exception) {
+                error_log('TMTH donor statement request failed');
+                $result = 'failed';
+            }
+        }
+        $_SESSION['statement_result'][$account] = $result;
+        redirect('donation_history.php#statement');
+    }
+    $_SESSION['statement_token'][$account] ??= bin2hex(random_bytes(32));
+}
+
 $page = max(1, min(100000, (int) filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT)));
 $size = 25;
 $error = false;
@@ -69,6 +104,24 @@ include 'includes/header.php';
         </div>
         <a class="btn btn-outline-primary" href="dashboard.php"><i class="fas fa-arrow-left me-2"></i>Back to dashboard</a>
     </div>
+
+    <?php if ($canRequestStatement): ?>
+    <section id="statement" class="card border-0 shadow-sm mb-4" style="scroll-margin-top: 7rem">
+        <div class="card-body p-4">
+            <h2 class="h5">Donation statement</h2>
+            <p>Receive a list of all completed donations made with your registered email and the total in BDT. Pending donations are excluded.</p>
+            <?php if (isset($statementMessages[$statementResult])): ?>
+                <div role="status" class="alert alert-<?= $statementResult === 'sent' ? 'success' : 'warning' ?>">
+                    <?= $statementMessages[$statementResult] ?>
+                </div>
+            <?php endif; ?>
+            <form method="post" action="donation_history.php#statement">
+                <input type="hidden" name="token" value="<?= $_SESSION['statement_token'][$account] ?>">
+                <button class="btn btn-success" type="submit" name="send_statement" value="1">Email my statement</button>
+            </form>
+        </div>
+    </section>
+    <?php endif; ?>
 
     <section class="card border-0 shadow-sm mb-4 tracking-reference-panel" aria-label="Your donor reference">
         <div class="card-body p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">

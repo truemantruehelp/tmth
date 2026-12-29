@@ -176,3 +176,22 @@ Donors sign in and open **Donation history → View spending report** for a proj
 Administrators open **Donor audit reports** to publish or withdraw a summary for a posted project expense and to publish a recipient-approved profile. Record explicit consent for the profile and, separately, for sharing the recipient's full mobile number with donors. The full number is displayed unmasked only when that separate phone consent method and timestamp are recorded. Withdrawing consent removes the profile and number from donor reports. Never publish NID, address, payment references, private medical details, or private case notes.
 
 Before release, back up the database, apply the migration in phpMyAdmin, and deploy the reviewed PHP files. This feature does not deploy itself or change live data until the migration and code are installed.
+
+### Monthly donor ledger
+
+Apply sql/monthly_statements.sql after sql/accounting_impact.sql. Configure the existing
+TMTH SMTP service and PHPMailer. Administrators and accountants can open Accounting →
+TMTH Accounts Statement for a private statement over any date range.
+
+After reconciling a completed Bangladesh calendar month, an administrator opens
+Accounting → Send monthly ledger to donors, reviews the preview and approves delivery.
+Repeat once per month. The approved copy is frozen. It includes all posted movements
+and reversals, numbered within the month, with no private ledger descriptions or IDs.
+Balances reflect entries recorded in the ledger, which may differ from bank balances.
+
+The recipient list includes active registered users with a valid email and at least
+one unreversed posted donation across all months. Each distinct email gets a separate
+message. Keep the browser open with JavaScript enabled. Resume queued deliveries from
+the same month. Changed addresses and ineligible accounts are skipped. Check SMTP logs
+before retrying failures. Interrupted requests marked sending require manual review
+against SMTP logs to avoid duplicate delivery. Sent means accepted by the mailer.
