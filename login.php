@@ -477,6 +477,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         placeholder="Enter your password" required>
                 </div>
 
+                <details style="margin-bottom:1rem"><summary>Administrator authenticator code (if enabled)</summary>
+                <input name="authenticator" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-label="Six digit authenticator code" placeholder="Six digit code"></details>
                 <div class="form-options">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="rememberMe">
