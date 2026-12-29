@@ -1,0 +1,45 @@
+CREATE TABLE IF NOT EXISTS tmth_publications (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ topic VARCHAR(32) NOT NULL,
+ title VARCHAR(180) NOT NULL,
+ body TEXT NOT NULL,
+ version_label VARCHAR(40) NOT NULL,
+ review_on DATE NOT NULL,
+ state VARCHAR(16) NOT NULL DEFAULT 'draft',
+ author_id INT NOT NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ approved_by INT NULL,
+ published_at DATETIME NULL,
+ archived_by INT NULL,
+ archived_at DATETIME NULL,
+ INDEX (state,topic)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tmth_concern_reviewers (
+ user_id INT PRIMARY KEY,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tmth_inquiries (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ reference_code CHAR(16) NOT NULL UNIQUE,
+ channel VARCHAR(16) NOT NULL,
+ topic VARCHAR(40) NOT NULL,
+ organization VARCHAR(160) NULL,
+ contact VARCHAR(254) NULL,
+ message TEXT NOT NULL,
+ state VARCHAR(20) NOT NULL DEFAULT 'New',
+ revision INT NOT NULL DEFAULT 1,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ INDEX (channel,state,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tmth_inquiry_actions (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ inquiry_id INT NOT NULL,
+ actor_id INT NOT NULL,
+ state VARCHAR(20) NOT NULL,
+ note VARCHAR(800) NOT NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (inquiry_id) REFERENCES tmth_inquiries(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
