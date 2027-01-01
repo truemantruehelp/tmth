@@ -60,9 +60,15 @@ opsReject(fn()=>opsRequestLeave($db,4,$request));
 opsReject(fn()=>opsRequestLeave($db,5,$request));
 opsAssert(payrollMonth($db,'2026-03')[1]['Unprepared']===2000000,'Salary preview');
 opsAssert(!payrollMonth($db,'2025-12')[0],'Before start date');
+ob_start();
+opsForm('pay',['parent'=>$emp,'period'=>'2026-03','base'=>'20000'],'test',[],[$emp=>'Test Employee',999=>'Another Employee']);
+$form=ob_get_clean();
+opsAssert(str_contains($form,'Test Employee') && !str_contains($form,'Another Employee') &&
+    str_contains($form,'type="hidden" name="parent" value="'.$emp.'"'),'Prefilled salary stays with selected employee');
 $pay=opsSave($db,'pay',1,['parent'=>$emp,'state'=>'Draft','period'=>'2026-03','base'=>'20000','extras'=>'50.03','deductions'=>'42']);
 opsReject(fn()=>opsChange('pay',$pay,'Approved'));
 opsChange('pay',$pay,'Approved',[],2);
+opsReject(fn()=>opsSave($db,'pay',1,['id'=>$pay,'revision'=>1,'state'=>'Draft','reason'=>'Old tab']+opsData(opsGet($db,'pay',$pay))));
 $receipt=['payment'=>'salary-1','method'=>'cash','paid_on'=>'2026-03-30'];
 opsReject(fn()=>opsChange('pay',$pay,'Paid',['payment'=>'salary-1']));
 opsReject(fn()=>opsChange('pay',$pay,'Paid',['base'=>'999']+$receipt));
