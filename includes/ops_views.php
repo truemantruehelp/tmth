@@ -17,6 +17,10 @@ function opsForm(string $kind,array $values,string $token,?array $record=[],arra
     <input type="hidden" name="revision" value="<?= (int)($record['revision']??0) ?>">
     <?php if ($public): ?>
         <input type="hidden" name="parent" value="<?= (int)($values['parent']??0) ?>">
+    <?php elseif ($kind==='pay' && !$id && isset($parents[(int)($values['parent']??0)])):
+        $employeeId=(int)$values['parent']; ?>
+        <input type="hidden" name="parent" value="<?= $employeeId ?>">
+        <p>Employee <strong><?= opsEscape($parents[$employeeId]) ?></strong> · <a href="?view=pay&amp;month=<?= opsEscape($values['period']??'') ?>">Choose another employee</a></p>
     <?php elseif (isset($spec[3]) && !$id): ?>
         <label><?= opsEscape(opsSchema()[$spec[3]][0]) ?><select required name="parent"><option value="">Select record</option>
         <?php foreach ($parents as $pid=>$name): ?><option value="<?= (int)$pid ?>" <?= (int)($values['parent']??0)===$pid?'selected':'' ?>><?= opsEscape($name) ?></option><?php endforeach; ?>
