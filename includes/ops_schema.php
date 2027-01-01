@@ -27,7 +27,8 @@ function opsSchema(): array
             'type'=>'Leave type','start'=>'First day|date','end'=>'Last day|date','notes'=>'?Coverage plan'],'employees'],
         'pay'=>['Payroll',['Draft','Approved','Paid'],[
             'period'=>'Pay month|month','base'=>'Base pay (BDT)|money','extras'=>'Allowances (BDT)|money',
-            'deductions'=>'Deductions (BDT)|money','payment'=>'?Payment reference'],'employees'],
+            'deductions'=>'Deductions (BDT)|money','payment'=>'?Unique payment or voucher reference',
+            'paid_on'=>'?Date paid|date','method'=>'?Payment method|,bank_transfer,cash,bikash,paypal,stripe,other'],'employees'],
         'reviews'=>['Staff development',['Planned','Completed'],[
             'title'=>'Training or performance review','day'=>'Review date|date','goals'=>'Objectives|textarea',
             'notes'=>'?Results and next steps|textarea','next'=>'?Follow-up|date'],'employees'],
