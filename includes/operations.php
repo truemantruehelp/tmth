@@ -150,6 +150,9 @@ function opsSave(PDO $db,string $kind,?int $actor,array $post): int
     }
     if ($kind==='attendance') $key="attendance:$parent:".$d['day'];
     if ($kind==='pay') {
+        if ($old && (int)$old['revision']!==(int)($post['revision']??0)) {
+            throw new InvalidArgumentException('Salary changed. Reload and review it before saving.');
+        }
         $key="pay:$parent:".$d['period'];
         if (payrollNet($d)<=0 || payrollNet($d)>999999999999) throw new InvalidArgumentException('Net pay must be positive and fit the ledger.');
         if ($state==='Paid') {
