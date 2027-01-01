@@ -2,6 +2,7 @@
 require_once __DIR__.'/accountability.php';
 require_once __DIR__.'/ops_security.php';
 require_once __DIR__.'/ops_schema.php';
+require_once __DIR__.'/payroll.php';
 require_once __DIR__.'/ops_evidence.php';
 
 function opsData(array $record): array
@@ -86,7 +87,7 @@ function opsCheckState(string $kind,string $state,array $data): void
         'meetings'=>['Held'=>['attendance','minutes'],'Approved'=>['attendance','minutes']],
         'resolutions'=>['Implemented'=>['result']],
         'reviews'=>['Completed'=>['notes']],
-        'pay'=>['Paid'=>['payment']],
+        'pay'=>['Paid'=>['payment','paid_on','method']],
         'members'=>['Active'=>['start','end']],
         'partners'=>['Signed'=>['checks','agreement','start','end']],
         'grants'=>['Awarded'=>['award','restrictions','next'],'Reporting'=>['award','restrictions','next'],'Closed'=>['report']],
@@ -150,7 +151,13 @@ function opsSave(PDO $db,string $kind,?int $actor,array $post): int
     if ($kind==='attendance') $key="attendance:$parent:".$d['day'];
     if ($kind==='pay') {
         $key="pay:$parent:".$d['period'];
-        if (opsMoney($d['deductions'])>opsMoney($d['base'])+opsMoney($d['extras'])) throw new InvalidArgumentException('Negative pay is invalid.');
+        if (payrollNet($d)<=0 || payrollNet($d)>999999999999) throw new InvalidArgumentException('Net pay must be positive and fit the ledger.');
+        if ($state==='Paid') {
+            if ($d['paid_on']>accountingToday()) throw new InvalidArgumentException('Payment date cannot be in the future.');
+            $ref='salary:'.hash('sha256',$d['method'].':'.strtolower($d['payment']));
+        } elseif (isset($d['payment']) || isset($d['paid_on']) || isset($d['method'])) {
+            throw new InvalidArgumentException('Enter payment details only when marking an approved salary Paid.');
+        }
     }
     if ($kind==='budgets') $key='budget:'.$d['year'].':'.hash('sha256',strtolower($d['category']));
     if (in_array($kind,['budgets','pay'],true)) {
@@ -160,7 +167,9 @@ function opsSave(PDO $db,string $kind,?int $actor,array $post): int
         if ($state!=='Draft') {
             if (!$old || ($state==='Approved' && (int)$old['author_id']===$actor)) throw new InvalidArgumentException('Save a draft first. A different administrator must approve it.');
             $previousData=opsData($old);
-            if ($state==='Paid') $previousData['payment']=$d['payment'];
+            if ($kind==='pay') {
+                foreach (['payment','method','paid_on'] as $field) $previousData[$field]=$d[$field];
+            }
             if ($d!=$previousData) throw new InvalidArgumentException('Return changes to draft before approval.');
         }
     }
@@ -172,6 +181,10 @@ function opsSave(PDO $db,string $kind,?int $actor,array $post): int
     }
     $db->beginTransaction();
     try {
+        if ($kind==='pay') {
+            $employee=hubQuery($db,"SELECT state,payload FROM tmth_ops_records WHERE kind='employees' AND id=? FOR UPDATE",[$parent])->fetch();
+            if (!$employee || !payrollEligible($employee,$d['period'])) throw new InvalidArgumentException('Check employment dates, active status and monthly salary.');
+        }
         if ($kind==='bank') {
             $ref='line:'.hash('sha256',strtolower($d['reference']));
         }
@@ -186,6 +199,12 @@ function opsSave(PDO $db,string $kind,?int $actor,array $post): int
         }
         if ($kind==='employees') {
             hubQuery($db,'UPDATE tmth_ops_records SET staff_user=? WHERE id=?',[$staff,$id]);
+        }
+        if ($kind==='pay' && $state==='Paid') {
+            $ledger=payrollPost($db,$id,(int)$post['revision'],$actor,$d);
+            $d['ledger']=$ledger;
+            hubQuery($db,'UPDATE tmth_ops_records SET payload=? WHERE id=?',[json_encode($d,JSON_THROW_ON_ERROR),$id]);
+            opsAudit($db,$actor,'pay',$id,'Posted salary','Ledger #'.$ledger);
         }
         if ($kind==='applications' && $state==='Hired') {
             $employee=opsInsert($db,'employees',$id,'Onboarding',[
