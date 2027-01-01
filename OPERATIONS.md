@@ -85,10 +85,26 @@ posting and reversal records. The audit is not a comprehensive site-wide access 
    open Explore → Employee portal for their own attendance, paid slips and leave.
    Exited staff lose portal access. Remove other system permissions separately.
 5. Record attendance, decisions on leave, performance reviews and training.
-   Payroll records gross components and deductions in BDT. Have a different HR
-   admin approve drafts, pay through your normal process and record the payment
-   reference. No transfers, tax calculations, automatic leave balances, or ledger
-   postings occur. Paid slips are printable.
+   To hire a volunteer, an administrator with HR access can open the volunteer
+   record and choose Create employee from volunteer. Verify their contact details,
+   complete the employment terms, enter monthly base pay in BDT and select Active.
+   This preserves volunteer history. Update volunteer status separately if needed.
+   Leave salary empty for unpaid staff.
+
+   Open Operations → Payroll and select a month. Prepare salary copies the
+   employee's current rate. Check historical rates, partial months and leave
+   manually. Adjust base, allowances and deductions before saving a Draft.
+   A different HR-authorized administrator must approve it. Pay externally
+   and then record Paid with date, method and a unique transaction or voucher
+   reference. Never enter account numbers. No taxes or transfers are automated.
+
+   Paid posts net pay to Salaries on the payment date and publishes a printable
+   employee payslip. Do not add a second expense. Earlier paid slips are not
+   backfilled. Check prior manual postings before cutover. If an expense was
+   posted in error, an administrator can reverse it in Accounting. This returns
+   the slip to Draft, removes it from the employee portal and requires fresh
+   approval. A reversal does not recover funds. Reconcile before paying again.
+   Use the existing operations.sql and accounting_impact.sql tables.
 6. Process volunteer and membership requests in Community. Record assignments,
    dues and renewals. Verified service entries support printable certificates.
    Handle background checks and identity verification separately.
