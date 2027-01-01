@@ -349,7 +349,7 @@ $todayDraftCount = count(array_filter($drafts, static fn(array $row): bool => $r
     <button>Filter</button>
     <a href="?<?= ledgerEscape($query) ?>&amp;export=csv">Export CSV</a>
     <a href="statement.php">TMTH Accounts Statement</a>
-    <?php if ($isAdminAccount): ?><a href="monthly_statement.php">Send monthly ledger to donors</a><?php endif; ?>
+    <?php if ($isAdminAccount): ?><a href="operations.php?view=pay">Monthly payroll (HR access)</a> <a href="monthly_statement.php">Send monthly ledger to donors</a><?php endif; ?>
 </form>
 <p><strong>Posted income</strong> BDT <?= ledgerMoney($overall['income']) ?> ·
     <strong>Posted expenses</strong> BDT <?= ledgerMoney($overall['expenses']) ?> ·

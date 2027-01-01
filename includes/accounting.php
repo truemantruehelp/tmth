@@ -193,6 +193,16 @@ function accountingUpdate(PDO $pdo, string $action, int $id, int $actor, string 
         return;
     }
 
+    if (preg_match('/^payroll:(\d+):\d+$/D',$entry['submission_key'],$match)) {
+        require_once __DIR__.'/operations.php';
+        $pay=hubQuery($pdo,"SELECT payload FROM tmth_ops_records WHERE id=? AND kind='pay' AND state='Paid' FOR UPDATE",[$match[1]])->fetch();
+        if (!$pay || (opsData($pay)['ledger']??null)!==$id) throw new InvalidArgumentException('Check the linked payroll record.');
+        $data=opsData($pay);
+        opsAudit($pdo,$actor,'pay',(int)$match[1],'Salary reversed','Ledger #'.$id.' · '.$data['paid_on'].' · '.$data['method'].' · '.$data['payment']);
+        unset($data['ledger'],$data['paid_on'],$data['method'],$data['payment']);
+        hubQuery($pdo,"UPDATE tmth_ops_records SET state='Draft',payload=?,line_ref=NULL,revision=revision+1 WHERE id=?",
+            [json_encode($data,JSON_THROW_ON_ERROR),$match[1]]);
+    }
     $pdo->prepare(
         'UPDATE tmth_ledger SET reversal_by = ?, reversal_at = CURRENT_TIMESTAMP,
          reversal_date = ?, reversal_reason = ? WHERE id = ?'

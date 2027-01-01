@@ -17,6 +17,10 @@ function opsForm(string $kind,array $values,string $token,?array $record=[],arra
     <input type="hidden" name="revision" value="<?= (int)($record['revision']??0) ?>">
     <?php if ($public): ?>
         <input type="hidden" name="parent" value="<?= (int)($values['parent']??0) ?>">
+    <?php elseif ($kind==='pay' && !$id && isset($parents[(int)($values['parent']??0)])):
+        $employeeId=(int)$values['parent']; ?>
+        <input type="hidden" name="parent" value="<?= $employeeId ?>">
+        <p>Employee <strong><?= opsEscape($parents[$employeeId]) ?></strong> · <a href="?view=pay&amp;month=<?= opsEscape($values['period']??'') ?>">Choose another employee</a></p>
     <?php elseif (isset($spec[3]) && !$id): ?>
         <label><?= opsEscape(opsSchema()[$spec[3]][0]) ?><select required name="parent"><option value="">Select record</option>
         <?php foreach ($parents as $pid=>$name): ?><option value="<?= (int)$pid ?>" <?= (int)($values['parent']??0)===$pid?'selected':'' ?>><?= opsEscape($name) ?></option><?php endforeach; ?>
@@ -24,8 +28,10 @@ function opsForm(string $kind,array $values,string $token,?array $record=[],arra
     <?php endif; ?>
     <div class="fields">
     <?php foreach (opsFields($kind,$public) as $k=>[$label,$limit,$required,$type]):
+        if ($kind==='pay' && in_array($k,['payment','paid_on','method'],true) && ($record['state']??'')!=='Approved') continue;
         $v=opsEscape($values[$k]??'');
-        $lock=($id && $kind==='applications' && isset(opsFields('applications',true)[$k])) ||
+        $lock=($kind==='pay' && ($record['state']??'')==='Approved' && in_array($k,['period','base','extras','deductions'],true)) ||
+            ($id && $kind==='applications' && isset(opsFields('applications',true)[$k])) ||
             ($id && $kind==='jobs' && $record['state']!=='Draft' && $k!=='end');
         $attrs='name="'.$k.'" maxlength="'.$limit.'"'.($required?' required':'').($lock?' readonly':'');
         ?>
@@ -45,7 +51,8 @@ function opsForm(string $kind,array $values,string $token,?array $record=[],arra
     <?php else: ?>
         <?php if ($kind==='employees'): ?><label><input type="checkbox" name="confirm_account" value="yes"> I verified this person controls the linked account. Linking grants payslip and attendance access.</label><?php endif; ?>
         <label>Status<select name="state">
-        <?php foreach ($spec[1] as $status): ?>
+        <?php foreach ($spec[1] as $status):
+            if ($kind==='pay' && ((!$id && $status!=='Draft') || ($status==='Paid' && $record['state']!=='Approved'))) continue; ?>
         <option <?= $selected===$status?'selected':'' ?>><?= $status ?></option>
         <?php endforeach; ?></select></label>
         <label>Internal action note <?= $id?'*':'' ?><input name="reason" maxlength="800" <?= $id?'required':'' ?> value="<?= opsEscape($values['reason']??'') ?>"></label>
