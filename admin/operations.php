@@ -97,6 +97,16 @@ try {
             }
             if ($kind==='bank') $movement=opsMovement($pdo,opsData($record));
         } else {
+            if ($kind==='pay') {
+                $month=filter_input(INPUT_GET,'month')?:substr($today,0,7);
+                if (!workflowDate($month.'-01')) throw new InvalidArgumentException('Invalid month.');
+                [$salaryRows,$salaryTotals]=payrollMonth($pdo,$month);
+                $values+=['period'=>$month,'extras'=>'0','deductions'=>'0'];
+            }
+            if ($kind==='employees' && !$hrMode && ($source=(int)filter_input(INPUT_GET,'volunteer',FILTER_VALIDATE_INT))) {
+                $volunteer=opsGet($pdo,'volunteers',$source);
+                $values+=array_intersect_key(opsData($volunteer),array_flip(['name','email','phone']));
+            }
             $filter=filter_input(INPUT_GET,'status')?:'';
             $args=[$kind];
             $where='kind=?';
@@ -105,6 +115,10 @@ try {
             if ($parentKind && $parentFilter) {
                 $where.=' AND parent_id=?';
                 $args[]=$parentFilter;
+                if ($kind==='pay') {
+                    $profile=opsData(opsGet($pdo,'employees',$parentFilter));
+                    $values+=['base'=>$profile['salary']??''];
+                }
                 $values['parent']=$values['parent']??$parentFilter;
             }
             $list=hubQuery($pdo,"SELECT * FROM tmth_ops_records WHERE $where ORDER BY id DESC LIMIT 31 OFFSET $offset",$args)->fetchAll(PDO::FETCH_ASSOC);
@@ -122,7 +136,7 @@ $hints=[
     'jobs'=>'Publish by choosing Open. Job terms are fixed after publication. Close the role or update the deadline as needed.',
     'bank'=>'Enter each statement line once. Match a ledger entry and event with the exact signed amount. Use a separate line for a reversal.',
     'budgets'=>'One budget per Accounting expense category and year. Save a draft for independent approval. Closed budgets are locked.',
-    'pay'=>'One record per employee per month. A second HR admin must approve a draft. Paid records require a payment reference. No money moves here.',
+    'pay'=>'One record per employee per month. A different HR-authorized administrator must approve the draft. After paying externally, select Paid and enter the date, method and unique reference to post the net salary to Accounting.',
     'meetings'=>'Record attendance and minutes before marking a meeting held. Use the meeting record to add resolutions.',
     'service'=>'Verified hours count toward the annual report.',
     'partners'=>'Record due diligence, agreement obligations and dates before marking an MoU signed.',
@@ -188,11 +202,14 @@ $hints=[
 <small><?= opsEscape($e['created_at']) ?> · <?= $e['actor_id']?'Account #'.(int)$e['actor_id']:'Public application' ?></small>
 <?= opsEscape($e['detail']) ?></div></div><?php endforeach; ?></section>
 <?php else: ?>
+<?php if (isset($salaryRows)) require __DIR__.'/../includes/payroll_month.php'; ?>
 <?php if ($record): ?>
 <article><div class="line"><span class="tag"><?= opsEscape($record['state']) ?></span><strong><?= opsEscape($recordName) ?></strong></div>
 <?php if ($parentKind): ?><p><a href="?view=<?= $parentKind ?>&amp;id=<?= (int)$record['parent_id'] ?>"><?= opsEscape($parents[$record['parent_id']]) ?></a></p><?php endif; ?>
 <?php opsPrintData($kind,opsData($record)); ?>
-<?php if ($kind==='applications'): ?>
+<?php if ($kind==='volunteers' && $hr && !$hrMode): ?>
+<a href="?view=employees&amp;volunteer=<?= $id ?>#salary-form">Create employee from volunteer</a>
+<?php elseif ($kind==='applications'): ?>
 <h2>CV evidence assistant</h2><p>Local TF-IDF text matching highlights the closest passage for each requirement. Verify its meaning and read the entire application. Missing keywords do not establish a lack of skill.</p>
 <?php foreach (opsEvidence($job['criteria'],opsData($record)['cv']) as [$criterion,$excerpt]): ?>
 <p><strong><?= opsEscape($criterion) ?></strong><br><?= opsEscape($excerpt??'No overlapping terms. Review manually.') ?></p>
@@ -200,6 +217,8 @@ $hints=[
 <p>Posted expenses <strong><?= opsBdt($spent) ?></strong> · Remaining <strong><?= opsBdt(opsMoney($data['amount'])-$spent) ?></strong></p>
 <?php elseif ($kind==='bank'): ?><p>Ledger movement <?= isset($movement)?opsBdt($movement):'unavailable' ?></p>
 <?php elseif ($kind==='pay'): $pay=opsData($record); ?>
+<a href="?view=pay&amp;month=<?= opsEscape($pay['period']) ?>">View month</a>
+<?php if (isset($pay['ledger'])): ?><p>Posted salary expense #<?= (int)$pay['ledger'] ?></p><?php endif; ?>
 <h2>Payslip · Net <?= opsBdt(opsMoney($pay['base'])+opsMoney($pay['extras'])-opsMoney($pay['deductions'])) ?></h2>
 <?php elseif ($kind==='service' && $record['state']==='Verified'): ?>
 <h2>Volunteer service certificate</h2><p>TMTH confirms the service recorded above. Authorized signature __________________</p>
@@ -214,11 +233,12 @@ $hints=[
 <?php endforeach; ?></details>
 <?php endif; ?>
 <?php if (!($id && in_array($record['state'],['Paid','Hired','Withdrawn','Declined'],true) && in_array($kind,['applications','pay'],true))): ?>
-<details <?= $error || (!$id && !empty($parentFilter))?'open':'' ?>><summary><?= $id?'Update record':'Add record' ?></summary>
+<details id="salary-form" <?= $error || (!$id && (!empty($parentFilter) || isset($volunteer)))?'open':'' ?>><summary><?= $id?'Update record':'Add record' ?></summary>
 <p>Fields marked * are required. Avoid medical, identity and bank account numbers.</p>
 <?php opsForm($kind,$values,$token,$record,$parents); ?></details>
 <?php endif; ?>
 <?php if (!$id): ?>
+<?php if ($kind==='pay'): ?><h2>Payroll history · All months</h2><?php endif; ?>
 <form class="tools"><input type="hidden" name="view" value="<?= $kind ?>">
 <?php if ($parentKind): ?><label>Related record<select name="parent"><option value="">All</option>
 <?php foreach ($parents as $pid=>$name): ?><option value="<?= $pid ?>" <?= $pid===$parentFilter?'selected':'' ?>><?= opsEscape($name) ?></option><?php endforeach; ?></select></label><?php endif; ?>
