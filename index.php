@@ -59,12 +59,38 @@ include 'includes/header.php';
                 <div class="home-actions">
                     <a class="home-button home-button-light" href="campaigns.php">Find a cause to support</a>
                     <a class="home-button home-button-outline" href="#at-a-glance">See our impact <span aria-hidden="true">↓</span></a>
+                    <a class="home-button home-button-outline" href="#tmth-film"><span aria-hidden="true">▶</span> Watch video · <span lang="bn">ভিডিও দেখুন</span></a>
                 </div>
             </div>
             <figure class="m-0">
                 <img src="assets/images/tmth-community-support.webp" width="900" height="600" alt="Hands packing a food bag beside school supplies" fetchpriority="high" decoding="async" class="home-hero-photo">
                 <figcaption class="small text-white-50 mt-2">Illustrative image</figcaption>
             </figure>
+        </div>
+    </section>
+
+    <section id="tmth-film" class="home-section" aria-labelledby="film-heading">
+        <div class="container">
+            <div class="row align-items-center justify-content-center g-4">
+                <div class="col-md-6">
+                    <p class="fw-bold mb-2">1 min 24 sec · বাংলা · English subtitles</p>
+                    <h2 id="film-heading">How to use TMTH</h2>
+                    <p lang="bn">আর্থিক সহায়তা, চিকিৎসকের পরামর্শ বা প্রশিক্ষণের জন্য কীভাবে আবেদন করবেন এবং পছন্দের প্রকল্পে অনুদান দেবেন, ভিডিওতে দেখুন।</p>
+                    <p>Learn how to request financial help or a GP consultation, apply for skills training or support a project.</p>
+                    <a class="home-button home-button-light" href="assets/video/TMTH-Film.mp4" download="TMTH-Film.mp4">
+                        Download video · <span lang="bn">ডাউনলোড</span>
+                    </a>
+                    <p class="small mt-2 mb-0">MP4 · 11.7 MB</p>
+                </div>
+                <div class="col-md-5 text-center">
+                    <video controls playsinline preload="none" poster="assets/video/tmth.jpg"
+                           width="720" height="1280" aria-labelledby="film-heading"
+                           class="rounded-4 shadow-sm" style="width:min(100%, 320px, 40vh);height:auto">
+                        <source src="assets/video/TMTH-Film.mp4" type="video/mp4">
+                        <a href="assets/video/TMTH-Film.mp4">Open the TMTH video</a>
+                    </video>
+                </div>
+            </div>
         </div>
     </section>
 
